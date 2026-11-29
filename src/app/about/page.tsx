@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FORTRESS_CHAT_ASK } from "@/domain/chat";
 import { IDENTITY_CHAT_LABEL, IDENTITY_REMOVAL_ASK, IDENTITY_REMOVAL_GUIDANCE } from "@/domain/fortress";
 import { CleanupRow } from "@/components/cleanup-row";
@@ -11,6 +12,15 @@ export default async function AboutPage() {
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-4 pt-20 pb-16 text-[#202124]">
       <h1 className="text-3xl font-normal">About</h1>
+      <p className="text-sm">
+        <Link href="/privacy" className="text-[#1a0dab] hover:underline">
+          Privacy
+        </Link>
+        {" · "}
+        <Link href="/terms" className="text-[#1a0dab] hover:underline">
+          Terms
+        </Link>
+      </p>
       <p>
         Prize Scout keeps a short list of official pages you ask it to fetch, and it can ask Prize Scout chat to search. The search box in this app does not search the public web.
       </p>

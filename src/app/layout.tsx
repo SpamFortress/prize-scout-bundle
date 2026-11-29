@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PracticeProvider } from "@/components/practice-provider";
 import { ScoutProvider } from "@/components/scout-provider";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import "./globals.css";
 
@@ -17,6 +18,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <PracticeProvider>
             <SiteHeader />
             {children}
+            <SiteFooter />
           </PracticeProvider>
         </ScoutProvider>
       </body>

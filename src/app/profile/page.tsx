@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { FORTRESS_CHAT_ASK } from "@/domain/chat";
 import {
@@ -33,6 +34,15 @@ export default function ProfilePage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="text-3xl font-normal text-[#202124]">Profile</h1>
+      <p className="mt-2 text-sm">
+        <Link href="/privacy" className="text-[#1a0dab] hover:underline">
+          Privacy
+        </Link>
+        {" · "}
+        <Link href="/terms" className="text-[#1a0dab] hover:underline">
+          Terms
+        </Link>
+      </p>
       <AddonPairingToken />
       <p className="mt-2 text-sm text-[#70757a]">{unsaved.reason}</p>
       {scout.notice ? <p className="mt-4 text-sm">{scout.notice}</p> : null}

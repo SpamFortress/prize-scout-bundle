@@ -6,8 +6,16 @@ const status = document.querySelector("#status");
 
 const savedToken = localStorage.getItem("prize-scout-token") || "";
 const savedApp = localStorage.getItem("prize-scout-app") || "http://127.0.0.1:4342";
+const privacyLink = document.querySelector("#privacy");
 tokenInput.value = savedToken;
 appInput.value = savedApp;
+
+function syncPrivacyLink() {
+  const app = appInput.value.trim().replace(/\/$/, "") || "http://127.0.0.1:4342";
+  if (privacyLink) privacyLink.href = app + "/privacy";
+}
+syncPrivacyLink();
+appInput.addEventListener("change", syncPrivacyLink);
 
 function show(message, checked) {
   status.textContent = "";

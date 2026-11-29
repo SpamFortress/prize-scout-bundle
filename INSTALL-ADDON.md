@@ -15,3 +15,7 @@ Phase 1 checks the tab you opened. It does not search, prefill, or submit.
 If the rules are on another page, the popup names that page. Open it yourself and click again. The add-on does not fetch it.
 
 A website cannot call the practice app: the request must come from this extension and carry the pairing token.
+
+## Chrome Web Store privacy policy URL
+
+The popup links to the practice app's privacy page (`/privacy`). For the Chrome Web Store dashboard, paste the public URL of that page once the app is hosted, for example `https://YOUR-HOST/privacy`. Until then the local page is `http://127.0.0.1:4342/privacy`. The contact address on that page is still the placeholder `TODO-contact@example.com`.
