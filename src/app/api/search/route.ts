@@ -3,7 +3,7 @@ import { CAP_LINE, PAUSE_LINE, capDay, donationUrl } from "@/domain/usage";
 import { braveCallBudget } from "@/domain/search-yield";
 import { SEARCH_API_KEY_ENV, searchVerifiedGiveaways } from "@/server/giveaway-search";
 import { lookupPublic } from "@/server/check-page";
-import { addBraveRequests, beginSearch, dailyCap, maybeAlertLowCredit } from "@/server/usage-store";
+import { addBraveRequests, beginSearch, dailyCap, maybeAlertLowCredit, searchAllowance } from "@/server/usage-store";
 import { applyBrowserCookie, browserIdFromRequest } from "@/server/browser-id";
 import { clientIp, rateLimit } from "@/server/rate-limit";
 import { writeSearchCache } from "@/server/search-cache";
@@ -39,17 +39,18 @@ export async function POST(request: Request) {
   const hasKey = Boolean(process.env[SEARCH_API_KEY_ENV]?.trim()) || process.env.PRIZE_SCOUT_SEARCH_DRY_RUN === "1";
   try {
     const gate = await beginSearch({ anonId: identity.id, hasKey, query, offset });
+    const allowance = await searchAllowance(identity.id);
     if (gate.cached) {
-      return withBrowser(NextResponse.json({ ok: true, paused: false, cached: true, listings: gate.listings ?? [], nextOffset: gate.nextOffset ?? null, submitted: false }), request, identity.sealed);
+      return withBrowser(NextResponse.json({ ok: true, paused: false, cached: true, listings: gate.listings ?? [], nextOffset: gate.nextOffset ?? null, submitted: false, allowance }), request, identity.sealed);
     }
     if (gate.paused) {
       const pause = pausePayload(gate.reason);
-      return withBrowser(NextResponse.json({ ok: true, paused: true, pauseLine: pause.pauseLine, donationUrl: pause.donationUrl, listings: [], submitted: false }), request, identity.sealed);
+      return withBrowser(NextResponse.json({ ok: true, paused: true, pauseLine: pause.pauseLine, donationUrl: pause.donationUrl, listings: [], submitted: false, allowance }), request, identity.sealed);
     }
     if (process.env.PRIZE_SCOUT_SEARCH_DRY_RUN === "1") {
       const listings = [{ url: `https://example.com/dry?q=${encodeURIComponent(query.trim().toLowerCase())}`, title: query.trim(), listingGroup: "check" }];
       await writeSearchCache(identity.id, capDay(new Date()), query, { listings, nextOffset: null }, offset);
-      return withBrowser(NextResponse.json({ ok: true, paused: false, listings, submitted: false, dryRun: true, funded: gate.reason }), request, identity.sealed);
+      return withBrowser(NextResponse.json({ ok: true, paused: false, listings, submitted: false, dryRun: true, funded: gate.reason, allowance }), request, identity.sealed);
     }
     const wanted = braveCallBudget(query, offset);
     const extras = Math.min(Math.max(0, wanted - 1), Math.max(0, dailyCap() - gate.visitorSearches), gate.summary.searchesLeft ?? Math.max(0, wanted - 1));
@@ -76,6 +77,7 @@ export async function POST(request: Request) {
         pagesNotOpened: result.pagesNotOpened,
         submitted: false,
         funded: gate.reason,
+        allowance,
       }),
       request,
       identity.sealed,

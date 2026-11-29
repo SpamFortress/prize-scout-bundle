@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { dataDirectory, openDocumentStore, readFsDocument, writeFsDocument } from "./document-store";
 import { macDocumentKey } from "./legacy-docs";
 import { readSearchCache } from "./search-cache";
-import { drawExtraSearch, noteSearchSpend } from "./donation-store";
+import { drawExtraSearch, extraSearchRoom, noteSearchSpend } from "./donation-store";
 import {
   emptyUsage,
   recordAllowedSearch,
@@ -16,6 +16,7 @@ import {
   sumSearches,
   utcDay,
   capDay,
+  allowanceText,
   donationUrl,
   DEFAULT_FREE_DAILY_CAP,
   CAP_LINE,
@@ -278,6 +279,26 @@ export async function maybeAlertLowCredit(summary: UsageSummary, notify: CreditN
     if (latest.lowAlertSent) return;
     await writeUsage({ ...latest, lowAlertSent: true });
   });
+}
+
+export interface SearchAllowance {
+  freeLeft: number;
+  bonus: number;
+  poolLeft: number;
+  text: string;
+  out: boolean;
+  donationUrl: string | null;
+}
+
+/** Free searches left today, plus bonus and pool this browser can still use. */
+export async function searchAllowance(userId: string, now = new Date()): Promise<SearchAllowance> {
+  const snapshot = await readUsage();
+  const day = capDay(now);
+  const used = visitorSearchesOn(snapshot, day, dailyVisitorHash(userId, day, snapshot.salt));
+  const freeLeft = Math.max(0, dailyCap() - used);
+  const extra = await extraSearchRoom(userId, day, now);
+  const view = allowanceText(freeLeft, extra.bonus, extra.poolLeft);
+  return { freeLeft, bonus: extra.bonus, poolLeft: extra.poolLeft, text: view.text, out: view.out, donationUrl: donationUrl() || null };
 }
 
 export function anonIdFromCookie(header: string | null): { id: string; fresh: boolean } {

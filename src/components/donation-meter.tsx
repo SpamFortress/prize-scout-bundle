@@ -18,7 +18,7 @@ export function DonationMeter({
 }) {
   if (compact) {
     return (
-      <p data-donation-meter="yes" className="mt-8 text-xs leading-5 text-[#70757a]">
+      <p id="donation-meter" data-donation-meter="yes" className="mt-8 text-xs leading-5 text-[#70757a]">
         {meterLine(coveredUsd, budgetUsd)}
         {" · "}
         <span data-bonus-balance="yes">Bonus searches: {bonus}</span>

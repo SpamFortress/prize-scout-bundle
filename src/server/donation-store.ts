@@ -367,6 +367,18 @@ export interface PublicMeter {
   poolSearches: number;
 }
 
+/** Bonus still available, and pool draws this browser can still take today. Does not spend them. */
+export async function extraSearchRoom(userId: string, day: string, now = new Date()): Promise<{ bonus: number; poolLeft: number }> {
+  const ledger = parseLedger(await readRaw(LEDGER_KEY));
+  rollMonth(ledger, monthKey(now));
+  const bonus = await readBonus(userId);
+  const remaining = bonusRemaining(bonus, now);
+  if (ceilingBlocksPool(ledger.monthSpendUsd, monthlyCeilingUsd())) return { bonus: remaining, poolLeft: 0 };
+  const used = bonus.poolDay === day ? bonus.poolUsed : 0;
+  const room = Math.max(0, poolDailyCap() - used);
+  return { bonus: remaining, poolLeft: Math.min(Math.max(0, ledger.poolSearches), room) };
+}
+
 export async function publicMeter(userId: string, now = new Date()): Promise<PublicMeter> {
   const ledger = parseLedger(await readRaw(LEDGER_KEY));
   rollMonth(ledger, monthKey(now));

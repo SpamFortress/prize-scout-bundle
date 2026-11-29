@@ -156,6 +156,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [allowance, setAllowance] = useState<{ text: string; out: boolean; donationUrl: string | null } | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [searchPaused, setSearchPaused] = useState(false);
@@ -270,13 +271,14 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
       cancelled = true;
     };
   }, [scope]);
-  async function collectSearch(queries: string[], offset: number): Promise<{ rows: EntrySample[]; paused: boolean; nextOffset: number | null; pauseLine: string; donationUrl: string; error: string }> {
+  async function collectSearch(queries: string[], offset: number): Promise<{ rows: EntrySample[]; paused: boolean; nextOffset: number | null; pauseLine: string; donationUrl: string; error: string; allowance: { text: string; out: boolean; donationUrl: string | null } | null }> {
     const next: EntrySample[] = [];
     let paused = false;
     let more: number | null = null;
     let line = PAUSE_LINE;
     let donation = "";
     let error = "";
+    let allowance: { text: string; out: boolean; donationUrl: string | null } | null = null;
     for (const query of queries) {
       try {
         const response = await fetch("/api/search", {
@@ -284,7 +286,10 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ query, offset }),
         });
-        const body = (await response.json()) as { listings?: VerifiedPracticeRow[]; paused?: boolean; nextOffset?: number | null; pauseLine?: string; donationUrl?: string | null; message?: string };
+        const body = (await response.json()) as { listings?: VerifiedPracticeRow[]; paused?: boolean; nextOffset?: number | null; pauseLine?: string; donationUrl?: string | null; message?: string; allowance?: { text?: string; out?: boolean; donationUrl?: string | null } };
+        if (body.allowance && typeof body.allowance.text === "string") {
+          allowance = { text: body.allowance.text, out: body.allowance.out === true, donationUrl: body.allowance.donationUrl ?? null };
+        }
         if (!response.ok && !body.paused) {
           error = body.message || SEARCH_FAILED;
           continue;
@@ -304,7 +309,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
         error = SEARCH_FAILED;
       }
     }
-    return { rows: next, paused, nextOffset: paused ? null : more, pauseLine: line, donationUrl: donation, error };
+    return { rows: next, paused, nextOffset: paused ? null : more, pauseLine: line, donationUrl: donation, error, allowance };
   }
 
   useEffect(() => {
@@ -328,7 +333,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     let cancelled = false;
     fetch("/api/donations")
       .then((response) => response.json())
-      .then((body: { ok?: boolean; coveredUsd?: number; budgetUsd?: number; bonus?: number; claimCode?: string; donationUrl?: string | null }) => {
+      .then((body: { ok?: boolean; coveredUsd?: number; budgetUsd?: number; bonus?: number; claimCode?: string; donationUrl?: string | null; allowance?: { text?: string; out?: boolean; donationUrl?: string | null } }) => {
         if (cancelled || !body.ok) return;
         setMeter({
           coveredUsd: body.coveredUsd ?? 0,
@@ -337,6 +342,9 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           claimCode: body.claimCode ?? "",
           donationUrl: body.donationUrl ?? null,
         });
+        if (body.allowance && typeof body.allowance.text === "string") {
+          setAllowance({ text: body.allowance.text, out: body.allowance.out === true, donationUrl: body.allowance.donationUrl ?? body.donationUrl ?? null });
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -373,9 +381,11 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
       let donation = "";
       let more: number | null = null;
       let error = "";
+      let nextAllowance: { text: string; out: boolean; donationUrl: string | null } | null = null;
       for (const group of missing) {
         const collected = await collectSearch([group.query], 0);
         if (cancelled) return;
+        if (collected.allowance) nextAllowance = collected.allowance;
         if (collected.error) error = collected.error;
         if (collected.paused) {
           paused = true;
@@ -393,6 +403,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
       setDonationHref(donation);
       setNextOffset(more);
       setSearchError(error);
+      if (nextAllowance) setAllowance(nextAllowance);
       setSearching(false);
       publish();
     })();
@@ -428,14 +439,17 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           }}
         >
           <h1 className="mb-8 cursor-default text-center text-[56px] font-normal tracking-tight text-[#202124]">Prize Scout</h1>
-          <Input
-            name="query"
-            value={practice.homeDraft}
-            onChange={(event) => practice.setHomeDraft(event.target.value)}
-            placeholder="I want to win…"
-            aria-label="I want to win…"
-            className="h-12 w-full rounded-full border-[#dfe1e5] bg-white px-5 text-base shadow-[0_1px_6px_rgba(32,33,36,0.16)] placeholder:text-[#9aa0a6] md:text-base"
-          />
+          <div className="relative w-full">
+            <Input
+              name="query"
+              value={practice.homeDraft}
+              onChange={(event) => practice.setHomeDraft(event.target.value)}
+              placeholder="I want to win…"
+              aria-label="I want to win…"
+              className="h-12 w-full rounded-full border-[#dfe1e5] bg-white px-5 pr-36 text-base shadow-[0_1px_6px_rgba(32,33,36,0.16)] placeholder:text-[#9aa0a6] md:text-base"
+            />
+            <SearchAllowanceMark allowance={allowance} />
+          </div>
           <p data-search-disclaimer className="mt-3 text-center text-xs leading-5 text-[#70757a]">
             {SEARCH_DISCLAIMER}
           </p>
@@ -474,14 +488,17 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           }}
         >
           <div className="mx-auto flex max-w-5xl flex-col gap-2 sm:flex-row sm:items-center">
-              <Input
-                name="query"
-                value={practice.homeDraft}
-                onChange={(event) => practice.setHomeDraft(event.target.value)}
-                placeholder="I want to win…"
-                aria-label="I want to win…"
-                className="h-10 rounded-full border-[#dfe1e5] bg-white px-4 text-sm shadow-none placeholder:text-[#9aa0a6] md:text-sm"
-              />
+              <div className="relative min-w-0 flex-1">
+                <Input
+                  name="query"
+                  value={practice.homeDraft}
+                  onChange={(event) => practice.setHomeDraft(event.target.value)}
+                  placeholder="I want to win…"
+                  aria-label="I want to win…"
+                  className="h-10 w-full rounded-full border-[#dfe1e5] bg-white px-4 pr-36 text-sm shadow-none placeholder:text-[#9aa0a6] md:text-sm"
+                />
+                <SearchAllowanceMark allowance={allowance} />
+              </div>
               <Button type="submit" className="h-10 rounded-full px-5" disabled={searching}>
                 Search
               </Button>
@@ -631,6 +648,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
                 setPauseLine(collected.pauseLine);
                 setDonationHref(collected.donationUrl);
                 setNextOffset(collected.nextOffset);
+                if (collected.allowance) setAllowance(collected.allowance);
                 if (collected.error) setSearchError(collected.error);
                 if (collected.paused || collected.rows.length === 0) return;
                 const last = homeGroups[homeGroups.length - 1];
@@ -1239,6 +1257,21 @@ function SearchResultLists({
       <ResultGroup title="Paid entries" rows={buckets.paid} open={false} row={row} />
       <ResultGroup title="Related pages" rows={buckets.related} open={false} row={row} />
     </>
+  );
+}
+
+function SearchAllowanceMark({ allowance }: { allowance: { text: string; out: boolean; donationUrl: string | null } | null }) {
+  if (!allowance) return null;
+  return (
+    <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-[#70757a]" aria-live="polite" data-search-allowance="yes">
+      {allowance.out ? (
+        <a className="pointer-events-auto text-[#1a0dab] underline" href={allowance.donationUrl || "#donation-meter"}>
+          {allowance.text}
+        </a>
+      ) : (
+        allowance.text
+      )}
+    </span>
   );
 }
 

@@ -9,6 +9,16 @@ export const DEFAULT_FREE_DAILY_CAP = 10;
 export const DEFAULT_CAP_TIMEZONE = "America/Boise";
 export const CAP_LINE = "You've used today's free searches. They reset at midnight.";
 
+/** Words shown in the search field. Out means free, bonus, and pool are all used up. */
+export function allowanceText(freeLeft: number, bonus: number, poolLeft: number): { text: string; out: boolean } {
+  const free = Math.max(0, Math.floor(freeLeft));
+  const extra = Math.max(0, Math.floor(bonus));
+  const pool = Math.max(0, Math.floor(poolLeft));
+  if (free === 0 && extra === 0 && pool === 0) return { text: "Out of searches", out: true };
+  if (extra > 0) return { text: `${free} + ${extra} bonus`, out: false };
+  return { text: `${free} left`, out: false };
+}
+
 /** Dollars of search cost that one dollar of tips covers. */
 export function searchesPerDollar(costPerRequestUsd: number): number {
   if (!(costPerRequestUsd > 0)) return 0;
