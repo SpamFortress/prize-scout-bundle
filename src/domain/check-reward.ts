@@ -67,3 +67,31 @@ export function earnedBudget(coveredSearches: number, share = earnedBonusShare()
   if (coveredSearches < 1 || share <= 0) return 0;
   return Math.floor(coveredSearches * share + 1e-9);
 }
+
+const CHECK_CODES = ["endDate", "freeEntry", "eligibility", "entryMethod"] as const;
+
+/** Applies page-agreed facts to a search row. A snippet date is not treated as an end date. */
+export function promoteAgreedRow<T extends { url: string; listingGroup?: string; needsChecking?: string[] | null; endIso?: string | null }>(
+  row: T,
+  facts: Partial<Record<ConfirmFact, string>> | undefined,
+): T {
+  if (!facts || row.listingGroup === "store" || row.listingGroup === "verified" || row.listingGroup === "directory") return row;
+  const checking = Array.isArray(row.needsChecking) ? [...row.needsChecking] : null;
+  let endIso = row.endIso ?? null;
+  if (facts.endDate && /^\d{4}-\d{2}-\d{2}$/.test(facts.endDate)) {
+    endIso = facts.endDate;
+    if (checking) {
+      const index = checking.indexOf("endDate");
+      if (index >= 0) checking.splice(index, 1);
+    }
+  }
+  for (const code of ["freeEntry", "eligibility", "entryMethod"] as const) {
+    if (!facts[code] || !checking) continue;
+    const index = checking.indexOf(code);
+    if (index >= 0) checking.splice(index, 1);
+  }
+  const covered = checking !== null && checking.length === 0;
+  const full = checking === null && CHECK_CODES.every((code) => Boolean(facts[code]));
+  if (!covered && !full) return checking ? { ...row, needsChecking: checking, endIso } : row;
+  return { ...row, listingGroup: "verified", needsChecking: [], endIso };
+}

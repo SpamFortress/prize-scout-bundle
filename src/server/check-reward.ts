@@ -32,6 +32,7 @@ interface Submission {
 
 interface ContestRewards {
   submissions: Submission[];
+  agreed?: Partial<Record<ConfirmFact, string>>;
 }
 
 interface UserReward {
@@ -212,6 +213,8 @@ export async function submitConfirmedFacts(input: {
     user.pending += 1;
   }
   contest.submissions.push(submission);
+  const latest = [...contest.submissions].reverse().find((item) => item.credited);
+  contest.agreed = latest ? latest.facts : undefined;
   doc.contests[input.url] = contest;
   await writeDoc(doc, input.store);
   return {
@@ -222,6 +225,15 @@ export async function submitConfirmedFacts(input: {
     earned: user.earnedToday,
     fields,
   };
+}
+
+export async function agreedContestFacts(store?: DocumentStore): Promise<Record<string, Partial<Record<ConfirmFact, string>>>> {
+  const doc = await readDoc(store);
+  const agreed: Record<string, Partial<Record<ConfirmFact, string>>> = {};
+  for (const [url, contest] of Object.entries(doc.contests)) {
+    if (contest.agreed && Object.keys(contest.agreed).length > 0) agreed[url] = contest.agreed;
+  }
+  return agreed;
 }
 
 export async function rewardSummary(userId: string, store?: DocumentStore): Promise<{ earned: number; pending: number }> {

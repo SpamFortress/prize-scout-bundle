@@ -2,9 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { promoteAgreedRow } from "@/domain/check-reward";
 import { capDay } from "@/domain/usage";
 import { fsDocumentStore } from "@/server/document-store";
-import { resetCheckRewardMemory, rewardSummary, scrubCheckRewards, submitConfirmedFacts } from "@/server/check-reward";
+import { agreedContestFacts, resetCheckRewardMemory, rewardSummary, scrubCheckRewards, submitConfirmedFacts } from "@/server/check-reward";
 
 const NOW = new Date("2026-11-28T18:00:00.000Z");
 const dirs: string[] = [];
@@ -53,6 +54,14 @@ describe("check rewards", () => {
     expect(matched.pending).toBe(false);
     const summary = await rewardSummary("aaaa", store);
     expect(summary.pending).toBe(0);
+    const agreed = await agreedContestFacts(store);
+    const row = promoteAgreedRow(
+      { url: "https://example.com/oak", listingGroup: "check", needsChecking: ["endDate", "eligibility"], endIso: "2020-01-01" },
+      agreed["https://example.com/oak"],
+    );
+    expect(row.listingGroup).toBe("verified");
+    expect(row.needsChecking).toEqual([]);
+    expect(row.endIso).toBe("2026-12-31");
   });
 
   it("does not treat the same network address as a second person", async () => {
@@ -85,6 +94,16 @@ describe("check rewards", () => {
     const young = await submitConfirmedFacts({ userId: "new", ip: "198.51.100.2", url: "https://example.com/new", facts, now: NOW, store });
     expect(young.credited).toBe(false);
     expect(young.message).toContain("someone else confirms");
+  });
+
+  it("does not treat a snippet date as the end date", () => {
+    const row = promoteAgreedRow(
+      { url: "https://example.com/snippet", listingGroup: "check", needsChecking: ["endDate", "eligibility"], endIso: "2020-01-01" },
+      { eligibility: "United States" },
+    );
+    expect(row.listingGroup).toBe("check");
+    expect(row.needsChecking).toEqual(["endDate"]);
+    expect(row.endIso).toBe("2020-01-01");
   });
 
   it("removes a browser's confirmations on delete", async () => {

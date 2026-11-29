@@ -6,6 +6,8 @@ import { lookupPublic } from "@/server/check-page";
 import { addBraveRequests, beginSearch, dailyCap, maybeAlertLowCredit, searchAllowance } from "@/server/usage-store";
 import { applyBrowserCookie, browserIdFromRequest } from "@/server/browser-id";
 import { clientIp, rateLimit } from "@/server/rate-limit";
+import { promoteAgreedRow } from "@/domain/check-reward";
+import { agreedContestFacts } from "@/server/check-reward";
 import { writeSearchCache } from "@/server/search-cache";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +15,14 @@ export const runtime = "nodejs";
 
 function withBrowser(response: NextResponse, request: Request, sealed: string | null): NextResponse {
   return applyBrowserCookie(response, sealed, request) as NextResponse;
+}
+
+async function withAgreed(listings: unknown[]): Promise<unknown[]> {
+  const agreed = await agreedContestFacts();
+  return listings.map((row) => {
+    if (!row || typeof row !== "object" || !("url" in row) || typeof row.url !== "string") return row;
+    return promoteAgreedRow(row as { url: string; listingGroup?: string; needsChecking?: string[] | null; endIso?: string | null }, agreed[row.url]);
+  });
 }
 
 function pausePayload(reason: string | undefined): { pauseLine: string; donationUrl: string | null } {
@@ -41,14 +51,14 @@ export async function POST(request: Request) {
     const gate = await beginSearch({ anonId: identity.id, hasKey, query, offset });
     const allowance = await searchAllowance(identity.id);
     if (gate.cached) {
-      return withBrowser(NextResponse.json({ ok: true, paused: false, cached: true, listings: gate.listings ?? [], nextOffset: gate.nextOffset ?? null, submitted: false, allowance }), request, identity.sealed);
+      return withBrowser(NextResponse.json({ ok: true, paused: false, cached: true, listings: await withAgreed(gate.listings ?? []), nextOffset: gate.nextOffset ?? null, submitted: false, allowance }), request, identity.sealed);
     }
     if (gate.paused) {
       const pause = pausePayload(gate.reason);
       return withBrowser(NextResponse.json({ ok: true, paused: true, pauseLine: pause.pauseLine, donationUrl: pause.donationUrl, listings: [], submitted: false, allowance }), request, identity.sealed);
     }
     if (process.env.PRIZE_SCOUT_SEARCH_DRY_RUN === "1") {
-      const listings = [{ url: `https://example.com/dry?q=${encodeURIComponent(query.trim().toLowerCase())}`, title: query.trim(), listingGroup: "check" }];
+      const listings = await withAgreed([{ url: `https://example.com/dry?q=${encodeURIComponent(query.trim().toLowerCase())}`, title: query.trim(), listingGroup: "check" }]);
       await writeSearchCache(identity.id, capDay(new Date()), query, { listings, nextOffset: null }, offset);
       return withBrowser(NextResponse.json({ ok: true, paused: false, listings, submitted: false, dryRun: true, funded: gate.reason, allowance }), request, identity.sealed);
     }
@@ -72,7 +82,7 @@ export async function POST(request: Request) {
         ok: true,
         paused: blocked,
         pauseLine: blocked ? PAUSE_LINE : undefined,
-        listings: blocked ? [] : result.listings,
+        listings: blocked ? [] : await withAgreed(result.listings),
         nextOffset: blocked ? null : result.nextOffset,
         pagesNotOpened: result.pagesNotOpened,
         submitted: false,
