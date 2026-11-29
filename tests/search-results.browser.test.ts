@@ -29,8 +29,8 @@ describe("practice search results", () => {
       expect(await page.getByRole("button", { name: "Search", exact: true }).isDisabled()).toBe(true);
       const searches = page.locator("[data-searches]");
       await searches.getByText("oak table").waitFor();
-      await page.locator("[data-result-section='Needs checking']").waitFor();
-      await page.getByText("Needs checking", { exact: true }).waitFor();
+      await page.locator("[data-live-results=list]").waitFor();
+      await page.getByRole("button", { name: "Check", exact: true }).first().waitFor();
       await page.locator("[data-entry-id]").first().waitFor();
       await page.getByLabel("I want to win…").fill("desk lamp");
       await page.getByRole("button", { name: "Add search", exact: true }).click();

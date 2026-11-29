@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { usePracticeOptional } from "@/components/practice-provider";
 import { useScout } from "@/components/scout-provider";
@@ -35,6 +35,7 @@ function calendarFromSample(item: EntrySample): CalendarContest {
   };
 }
 import { applyLiveFilters, LIVE_SOURCES, OPEN_LIVE_FILTERS, type LiveFilterState } from "@/domain/live-filters";
+import { checkFactLabels } from "@/config/results-view";
 import { bucketRows } from "@/config/results-view";
 import { PAUSE_LINE } from "@/domain/usage";
 import { DonationMeter } from "@/components/donation-meter";
@@ -154,6 +155,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   const [liveFilters, setLiveFilters] = useState<LiveFilterState>(OPEN_LIVE_FILTERS);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [searchPaused, setSearchPaused] = useState(false);
@@ -514,8 +516,13 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               }}
               sort={tab.order}
               onSort={(order) => practice.setTabFilter("home", { order })}
-              show={{ freeOnly: liveFilters.freeOnly, eligibility: liveFilters.eligibility, instantWin: liveFilters.instantWin, mailIn: liveFilters.mailIn }}
-              onShow={(patch) => setLiveFilters((current) => ({ ...current, ...patch }))}
+              show={{ freeOnly: liveFilters.freeOnly, eligibility: liveFilters.eligibility, instantWin: liveFilters.instantWin, mailIn: liveFilters.mailIn, verifiedOnly }}
+              onShow={(patch) => {
+                if (patch.verifiedOnly !== undefined) setVerifiedOnly(patch.verifiedOnly);
+                const rest = { ...patch };
+                delete rest.verifiedOnly;
+                if (Object.keys(rest).length > 0) setLiveFilters((current) => ({ ...current, ...rest }));
+              }}
               entry={tab.frequency ?? "all"}
               onEntry={(frequency) => {
                 practice.setTabFilter("home", { frequency });
@@ -525,6 +532,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               onRemove={(id) => practice.removeHomeSearch(id)}
               hidden={homeHidden}
               onClearFilters={() => {
+                setVerifiedOnly(false);
                 practice.setTabFilter("home", { frequency: "all", sources: [...LIVE_SOURCES] });
                 setLiveFilters(OPEN_LIVE_FILTERS);
               }}
@@ -589,7 +597,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               ) : null}
             </p>
           ) : null}
-          {filteredLive.shown.length > 0 ? (
+          {verifiedRows.length > 0 ? (
             <SearchResultLists
               items={homeShown}
               stateChoice={stateChoice}
@@ -604,6 +612,8 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               onCompare={() => setCompareOpen(true)}
               onMail={(id) => setMailId(id)}
               onZoom={() => setSlide(0)}
+              sort={tab?.order ?? "newest"}
+              verifiedOnly={verifiedOnly}
             />
           ) : null}
           {nextOffset !== null && !searchPaused ? (
@@ -928,8 +938,8 @@ function HomeSearchControls({
   onSources: (next: Source[]) => void;
   sort: "newest" | "oldest" | "ending-soonest" | "ending-latest";
   onSort: (order: "newest" | "oldest" | "ending-soonest" | "ending-latest") => void;
-  show: { freeOnly: boolean; eligibility: boolean; instantWin: boolean; mailIn: boolean };
-  onShow: (patch: Partial<LiveFilterState>) => void;
+  show: { freeOnly: boolean; eligibility: boolean; instantWin: boolean; mailIn: boolean; verifiedOnly: boolean };
+  onShow: (patch: Partial<{ freeOnly: boolean; eligibility: boolean; instantWin: boolean; mailIn: boolean; verifiedOnly: boolean }>) => void;
   entry: FrequencyFilter;
   onEntry: (frequency: FrequencyFilter) => void;
   queries: PracticeSearchGroup[];
@@ -948,6 +958,7 @@ function HomeSearchControls({
     ["eligibility", "US eligible"],
     ["instantWin", "Instant win"],
     ["mailIn", "Mail-in"],
+    ["verifiedOnly", "Verified only"],
   ] as const;
   function toggleSource(id: Source, checked: boolean) {
     const next = new Set(sources);
@@ -1171,6 +1182,8 @@ function SearchResultLists({
   onCompare,
   onMail,
   onZoom,
+  sort,
+  verifiedOnly,
 }: {
   items: EntrySample[];
   stateChoice: string;
@@ -1185,9 +1198,13 @@ function SearchResultLists({
   onCompare: () => void;
   onMail: (id: string) => void;
   onZoom: () => void;
+  sort: "newest" | "oldest" | "ending-soonest" | "ending-latest";
+  verifiedOnly: boolean;
 }) {
   const buckets = bucketRows(items);
-  const anyVerified = items.some((item) => item.listingGroup === "verified");
+  const bySort = (rows: EntrySample[]) => [...rows].sort((a, b) => comparePracticeOrder(a, b, sort));
+  const primary = verifiedOnly ? bySort(buckets.main) : [...bySort(buckets.main), ...bySort(buckets.needsChecking)];
+  const anyVerified = buckets.main.length > 0;
   const row = (item: EntrySample) => (
     <EntrySampleRow
       item={item}
@@ -1212,20 +1229,46 @@ function SearchResultLists({
   return (
     <>
       {anyVerified ? null : <p className="mt-4 text-sm text-[#3c4043]" data-no-verified="yes">No verified giveaways in this search.</p>}
-      {buckets.main.length > 0 ? (
-        <section className="mt-4" aria-label="Verified">
-          <h2 className="text-sm font-medium text-[#202124]">Verified ({buckets.main.length})</h2>
-          <ul data-live-results="list">
-            {buckets.main.map((item) => (
-              <li key={item.id}>{row(item)}</li>
-            ))}
-          </ul>
-        </section>
+      {primary.length > 0 ? (
+        <ul className="mt-4" data-live-results="list">
+          {primary.map((item) => (
+            <li key={item.id}>{row(item)}</li>
+          ))}
+        </ul>
       ) : null}
-      <ResultGroup title="Needs checking" rows={buckets.needsChecking} open row={row} />
       <ResultGroup title="Paid entries" rows={buckets.paid} open={false} row={row} />
       <ResultGroup title="Related pages" rows={buckets.related} open={false} row={row} />
     </>
+  );
+}
+
+function CheckTag({ reasons }: { reasons: string[] }) {
+  const describedBy = useId();
+  const [open, setOpen] = useState(false);
+  const shown = open && reasons.length > 0;
+  return (
+    <span className="relative inline-flex" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button
+        type="button"
+        data-check-tag="yes"
+        className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-xs text-[#92400e]"
+        aria-describedby={shown ? describedBy : undefined}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={() => setOpen(true)}
+      >
+        Check
+      </button>
+      {shown ? (
+        <span id={describedBy} role="tooltip" data-check-tooltip="yes" className="absolute top-full left-0 z-20 mt-1 w-56 rounded-md border border-[#f3e2b3] bg-white p-2 text-left text-xs leading-5 text-[#3c4043] shadow-sm">
+          <ul>
+            {reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -1318,6 +1361,7 @@ function EntrySampleRow({
   const side = currentEntrySide(item);
   const caption = enterCaption(item);
   const tax = entryTaxLine({ arvUsd: item.arvUsd ?? null, arvKind: item.arvKind ?? "unstated", stateChoice, prizeYear: prizeYearOf(item.end) });
+  const checkRow = Boolean(item.listingGroup && item.listingGroup !== "verified" && item.listingGroup !== "store");
   const clickHelp = caption.startsWith("Prefill")
     ? "Prefill opens the sponsor page and can fill the free form. You press the sponsor's Submit button. Prize Scout does not submit."
     : caption === "Needs you"
@@ -1366,6 +1410,7 @@ function EntrySampleRow({
           {side === "free" ? <span data-method-badge="free" className="rounded-full bg-[#e6f4ea] px-2 py-0.5 text-xs text-[#137333]">Free</span> : null}
           {side === "paid" ? <span data-method-badge="paid" className="rounded-full bg-[#fff4e5] px-2 py-0.5 text-xs text-[#8a4b08]">Paid</span> : null}
           {side === "unknown" ? <span className="rounded-full bg-[#f1f3f4] px-2 py-0.5 text-xs text-[#3c4043]">Cost not stated</span> : null}
+          {checkRow ? <CheckTag reasons={checkFactLabels(item.needsChecking)} /> : null}
           {item.ageTag ? <span data-age-tag className="rounded-full bg-[#f1f3f4] px-2 py-0.5 text-xs text-[#3c4043]">{item.ageTag}</span> : null}
           {item.dealerPickup ? <span data-dealer-tag className="rounded-full bg-[#f1f3f4] px-2 py-0.5 text-xs text-[#3c4043]">Dealer pickup</span> : null}
         </p>
@@ -1382,7 +1427,7 @@ function EntrySampleRow({
             </p>
           ),
         )}
-        <p className="mt-1 text-sm leading-5 text-[#3c4043]" data-check-fact={item.rulesNote || undefined}>{item.status}</p>
+        {checkRow ? null : <p className="mt-1 text-sm leading-5 text-[#3c4043]">{item.status}</p>}
         <a href={item.url} data-result-url={item.url} className="mt-0.5 block truncate text-sm text-[#006621] hover:underline" target="_blank" rel="noreferrer">
           {item.url}
         </a>

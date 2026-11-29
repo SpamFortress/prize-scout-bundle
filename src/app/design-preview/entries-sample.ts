@@ -101,6 +101,8 @@ export interface EntrySample {
   addonChecked?: boolean;
   /** Calendar date the sponsor page was last fetched. */
   lastChecked?: string | null;
+  /** Facts the page did not confirm. Only codes the search already recorded. */
+  needsChecking?: Array<"endDate" | "freeEntry" | "eligibility" | "entryMethod">;
   /** Add-on build that checked this row, when the popup sent one. */
   addonVersion?: string;
 }
@@ -498,7 +500,8 @@ export function sampleFromSearchListing(row: Partial<VerifiedPracticeRow> & { ur
     eligibility: row.eligibility ?? "Not stated",
     automation: row.automation ?? "not_verified",
     rulesVerified: row.rulesVerified ?? false,
-    rulesNote: row.rulesNote || (listingGroup === "verified" ? "" : "Needs checking"),
+    rulesNote: row.rulesNote || (listingGroup === "verified" ? "" : ""),
+    needsChecking: row.needsChecking,
     frequencyKnown: row.frequencyKnown ?? false,
     methods: row.methods ?? (listingGroup === "store" ? ["paid"] : []),
     mailIn: row.mailIn ?? false,
@@ -596,6 +599,7 @@ export function sampleFromVerified(row: VerifiedPracticeRow): EntrySample {
     rulesUrl: row.rulesUrl,
     instantWin: row.instantWin,
     rulesNote: row.rulesNote,
+    needsChecking: row.needsChecking,
     lastChecked: row.lastChecked ?? null,
     mailCard: row.mailCard,
     arvUsd: row.arvUsd,

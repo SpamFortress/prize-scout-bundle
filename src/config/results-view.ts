@@ -17,6 +17,21 @@ export interface ResultBuckets<T> {
   related: T[];
 }
 
+const CHECK_FACT_LABEL = {
+  endDate: "End date not stated",
+  freeEntry: "Free entry not stated",
+  eligibility: "Eligibility not stated",
+  entryMethod: "Entry method not stated",
+} as const;
+
+const CHECK_FACT_ORDER = ["endDate", "freeEntry", "eligibility", "entryMethod"] as const;
+
+/** Labels for facts this row already recorded as unconfirmed. Unknown codes are ignored. */
+export function checkFactLabels(facts: readonly string[] | undefined): string[] {
+  if (!facts || facts.length === 0) return [];
+  return CHECK_FACT_ORDER.filter((fact) => facts.includes(fact)).map((fact) => CHECK_FACT_LABEL[fact]);
+}
+
 /** Verified-only puts leads and store rows in collapsed sections. Ranked keeps them on the main list. */
 export function bucketRows<T extends ResultBucketRow>(rows: readonly T[], view: "verified-only" | "ranked" = RESULTS_VIEW): ResultBuckets<T> {
   const related = rows.filter((row) => row.placement === "related");
