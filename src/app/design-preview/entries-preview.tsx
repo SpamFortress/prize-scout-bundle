@@ -1,21 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { usePracticeOptional } from "@/components/practice-provider";
 import { useScout } from "@/components/scout-provider";
-import { cautionForUrl, watchedSourceFor } from "@/config/watched-sources";
+import { cautionForUrl } from "@/config/watched-sources";
 import { prefillBookmarklet, prefillClipboard, SAMPLE_PREFILL_CARD } from "@/domain/prefill";
-import { endTagLabel, formatAddonEnd, formatObservedEnd, parseDueDate } from "@/domain/dates";
+import { formatObservedEnd, parseDueDate } from "@/domain/dates";
 import { STATE_TAX_SLOTS } from "@/domain/us-states";
 import { Button } from "@/components/ui/button";
-import { ASSUMED_ZONE_NOTE, entryClockLabel, isDailyClock, nextEligibleAt } from "@/domain/entry-clock";
+import { isDailyClock } from "@/domain/entry-clock";
 import { PERSONAL_EMAIL_WARNING, taggedEmail } from "@/domain/entry-email";
 import { ASSUMED_NOTICE_DAYS, entryLogRecord, prepareContestHandoff, type EntryLogRecord, type PreparedContestHandoff } from "@/domain/entry-log";
 import { entryTaxLine } from "@/domain/entry-tax";
 import type { CalendarContest } from "@/domain/calendar-ics";
 import { AddToCalendarButton, ExportAllCalendarButton } from "@/components/calendar-actions";
-import { CheckedByYouMark } from "@/components/checked-by-you";
+const EMPTY_HOME_GROUPS: PracticeSearchGroup[] = [];
 
 function prizeYearOf(end: string | undefined): number | null {
   const match = /^(\d{4})-\d{2}-\d{2}$/.exec(end ?? "");
@@ -54,9 +54,15 @@ import {
   matchesEntryMethod,
   enterCaption,
   enterMode,
+  blocksPrefill,
+  PAID_DONATION_NOTE,
   fetchedPageLabel,
   applyAddonOverlay,
-  sampleFromVerified,
+  sampleFromSearchListing,
+  rowsForQueryBundles,
+  SEARCHING_LABEL,
+  SEARCH_FAILED,
+  type PracticeSearchGroup,
   rulesReading,
   PAID_CAPTION,
   PRACTICE_REGIONS,
@@ -145,6 +151,8 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   const [liveFilters, setLiveFilters] = useState<LiveFilterState>(OPEN_LIVE_FILTERS);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const [searchPaused, setSearchPaused] = useState(false);
   const [pauseLine, setPauseLine] = useState(PAUSE_LINE);
   const [donationHref, setDonationHref] = useState("");
@@ -195,9 +203,11 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     if (mode !== "prefill") {
       window.open(item.url, "_blank", "noopener,noreferrer");
       setNotice(
-        mode === "open_only"
-          ? "This host does not allow automated access. The page was opened. Nothing was filled or submitted."
-          : "The official page was opened. Paid entries and unreadable forms are not filled. Nothing was submitted.",
+        blocksPrefill(item)
+          ? PAID_DONATION_NOTE
+          : mode === "open_only"
+            ? "This host does not allow automated access. The page was opened. Nothing was filled or submitted."
+            : "The official page was opened. Nothing was filled or submitted.",
       );
       return;
     }
@@ -217,7 +227,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     setOpenId(id);
   }
 
-  const homeGroups = scope === "home" && practice ? practice.homeGroups : [];
+  const homeGroups = useMemo(() => (scope === "home" && practice ? practice.homeGroups : EMPTY_HOME_GROUPS), [scope, practice]);
   const homeLanding = scope === "home" && (front || homeGroups.length === 0);
   const homeResults = scope === "home" && !front && homeGroups.length > 0;
 
@@ -237,7 +247,8 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     practice.parkHomeSearch();
   }, [front, practice]);
   const listedIds = [...(homeLanding ? [] : homeResults ? [] : visible), ...verifiedRows].map((item) => item.id).join("\n");
-  const liveQueryKey = homeGroups.map((group) => group.query).join("\n");
+  const liveQueryKey = homeGroups.map((group) => `${group.id}\t${group.query}`).join("\n");
+  const loadedSearch = useRef(new Map<string, EntrySample[]>());
   useEffect(() => {
     if (scope !== "home") return;
     let cancelled = false;
@@ -252,12 +263,13 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
       cancelled = true;
     };
   }, [scope]);
-  async function collectSearch(queries: string[], offset: number): Promise<{ rows: EntrySample[]; paused: boolean; nextOffset: number | null; pauseLine: string; donationUrl: string }> {
+  async function collectSearch(queries: string[], offset: number): Promise<{ rows: EntrySample[]; paused: boolean; nextOffset: number | null; pauseLine: string; donationUrl: string; error: string }> {
     const next: EntrySample[] = [];
     let paused = false;
     let more: number | null = null;
     let line = PAUSE_LINE;
     let donation = "";
+    let error = "";
     for (const query of queries) {
       try {
         const response = await fetch("/api/search", {
@@ -265,20 +277,27 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ query, offset }),
         });
-        const body = (await response.json()) as { listings?: VerifiedPracticeRow[]; paused?: boolean; nextOffset?: number | null; pauseLine?: string; donationUrl?: string | null };
+        const body = (await response.json()) as { listings?: VerifiedPracticeRow[]; paused?: boolean; nextOffset?: number | null; pauseLine?: string; donationUrl?: string | null; message?: string };
+        if (!response.ok && !body.paused) {
+          error = body.message || SEARCH_FAILED;
+          continue;
+        }
         if (body.paused) {
           paused = true;
           if (body.pauseLine) line = body.pauseLine;
           if (body.donationUrl) donation = body.donationUrl;
         } else {
-          for (const listing of body.listings ?? []) next.push(sampleFromVerified(listing));
+          for (const listing of body.listings ?? []) {
+            const sample = sampleFromSearchListing(listing);
+            if (sample) next.push(sample);
+          }
           if (typeof body.nextOffset === "number") more = body.nextOffset;
         }
       } catch {
-        paused = true;
+        error = SEARCH_FAILED;
       }
     }
-    return { rows: next, paused, nextOffset: paused ? null : more, pauseLine: line, donationUrl: donation };
+    return { rows: next, paused, nextOffset: paused ? null : more, pauseLine: line, donationUrl: donation, error };
   }
 
   useEffect(() => {
@@ -321,26 +340,59 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   useEffect(() => {
     if (scope !== "home") return;
     let cancelled = false;
-    const queries = liveQueryKey ? liveQueryKey.split("\n") : [];
-    if (queries.length === 0) {
-      setLiveRows([]);
-      setSearchPaused(false);
-      setNextOffset(null);
+    const wanted = new Set(homeGroups.map((group) => group.id));
+    for (const id of [...loadedSearch.current.keys()]) {
+      if (!wanted.has(id)) loadedSearch.current.delete(id);
+    }
+    const missing = homeGroups.filter((group) => !loadedSearch.current.has(group.id));
+    const publish = () => {
+      setLiveRows(rowsForQueryBundles(homeGroups.map((group) => ({ id: group.id, query: group.query, rows: loadedSearch.current.get(group.id) ?? [] }))));
+    };
+    if (missing.length === 0) {
+      setSearching(false);
+      publish();
+      if (homeGroups.length === 0) {
+        setSearchPaused(false);
+        setSearchError("");
+        setNextOffset(null);
+      }
       return;
     }
+    setSearching(true);
+    setSearchError("");
     (async () => {
-      const collected = await collectSearch(queries, 0);
+      let paused = false;
+      let line = PAUSE_LINE;
+      let donation = "";
+      let more: number | null = null;
+      let error = "";
+      for (const group of missing) {
+        const collected = await collectSearch([group.query], 0);
+        if (cancelled) return;
+        if (collected.error) error = collected.error;
+        if (collected.paused) {
+          paused = true;
+          line = collected.pauseLine;
+          donation = collected.donationUrl;
+          loadedSearch.current.set(group.id, []);
+        } else {
+          loadedSearch.current.set(group.id, collected.rows);
+          if (collected.nextOffset !== null) more = collected.nextOffset;
+        }
+      }
       if (cancelled) return;
-      setSearchPaused(collected.paused);
-      setPauseLine(collected.pauseLine);
-      setDonationHref(collected.donationUrl);
-      setNextOffset(collected.nextOffset);
-      setLiveRows(collected.paused ? [] : collected.rows);
+      setSearchPaused(paused);
+      setPauseLine(line);
+      setDonationHref(donation);
+      setNextOffset(more);
+      setSearchError(error);
+      setSearching(false);
+      publish();
     })();
     return () => {
       cancelled = true;
     };
-  }, [scope, liveQueryKey]);
+  }, [scope, liveQueryKey, homeGroups]);
   useEffect(() => {
     if (!openId) return;
     if (!listedIds.split("\n").includes(openId)) setOpenId(null);
@@ -423,11 +475,26 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
                 aria-label="I want to win…"
                 className="h-10 rounded-full border-[#dfe1e5] bg-white px-4 text-sm shadow-none placeholder:text-[#9aa0a6] md:text-sm"
               />
-              <Button type="submit" className="h-10 rounded-full px-5">
+              <Button type="submit" className="h-10 rounded-full px-5" disabled={searching}>
                 Search
               </Button>
-              <Button type="button" variant="outline" className="h-10 rounded-full px-5" onClick={() => practice.addHomeSearch()}>
+              <Button type="button" variant="outline" className="h-10 rounded-full px-5" disabled={searching} onClick={() => practice.addHomeSearch()}>
                 Add search
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-full px-5"
+                disabled={searching}
+                onClick={() => {
+                  loadedSearch.current.clear();
+                  setLiveRows([]);
+                  setSearchError("");
+                  setSearchPaused(false);
+                  practice.clearHomeSearch();
+                }}
+              >
+                Clear
               </Button>
             </div>
           <p data-search-disclaimer className="mx-auto mt-2 max-w-5xl text-xs leading-5 text-[#70757a]">
@@ -441,6 +508,16 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               onChange={setLiveFilters}
               onClear={() => setLiveFilters(OPEN_LIVE_FILTERS)}
             />
+            <div className="mt-3 flex flex-wrap gap-2" data-search-chips="yes" aria-label="Current searches">
+              {homeGroups.map((group) => (
+                <span key={group.id} className="inline-flex items-center gap-1 rounded-full border border-[#dadce0] bg-white px-3 py-1 text-sm text-[#202124]">
+                  {group.query}
+                  <button type="button" className="text-[#70757a] hover:text-[#202124]" aria-label={`Remove ${group.query}`} onClick={() => practice.removeHomeSearch(group.id)}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
           </div>
         </form>
       ) : (
@@ -477,7 +554,17 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               {notice}
             </p>
           ) : null}
-          {meter ? <DonationMeter coveredUsd={meter.coveredUsd} budgetUsd={meter.budgetUsd} bonus={meter.bonus} claimCode={meter.claimCode} donationUrl={meter.donationUrl} /> : null}
+          {searching ? (
+            <p className="mt-4 flex items-center gap-2 text-sm text-[#3c4043]" role="status" aria-live="polite" data-searching="yes">
+              <span className="inline-block size-3 animate-spin rounded-full border-2 border-[#dadce0] border-t-[#1a73e8]" aria-hidden="true" />
+              {SEARCHING_LABEL}
+            </p>
+          ) : null}
+          {searchError ? (
+            <p className="mt-4 text-sm text-[#8a4b08]" role="alert" data-search-error="yes">
+              {searchError}
+            </p>
+          ) : null}
           {searchPaused ? (
             <p className="mt-8 text-sm text-[#3c4043]" data-search-paused="yes">
               {pauseLine}
@@ -492,7 +579,21 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
             </p>
           ) : null}
           {filteredLive.shown.length > 0 ? (
-            <SearchResultLists items={filteredLive.shown} profileState={profileState} enteredAtFor={(id) => practice?.enteredAt[id] ?? null} onOpen={(id) => openDetails(id)} onEnter={handleEnter} onPaid={paidManual} />
+            <SearchResultLists
+              items={filteredLive.shown}
+              stateChoice={stateChoice}
+              pinned={pinned}
+              saveChecked={(id) => Boolean(practice?.checked.includes(id))}
+              onSave={(id) => toggleSave(id)}
+              onPin={togglePin}
+              onOpen={(id) => openDetails(id)}
+              onTaxes={(id) => openDetails(id, true)}
+              onEnter={handleEnter}
+              onPaid={paidManual}
+              onCompare={() => setCompareOpen(true)}
+              onMail={(id) => setMailId(id)}
+              onZoom={() => setSlide(0)}
+            />
           ) : null}
           {nextOffset !== null && !searchPaused ? (
             <button
@@ -500,7 +601,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               className="mt-8 h-10 rounded-full border border-[#dadce0] bg-white px-5 text-sm text-[#202124]"
               disabled={loadingMore}
               onClick={async () => {
-                const queries = liveQueryKey ? liveQueryKey.split("\n") : [];
+                const queries = homeGroups.map((group) => group.query);
                 if (queries.length === 0) return;
                 setLoadingMore(true);
                 const collected = await collectSearch(queries, nextOffset);
@@ -509,19 +610,21 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
                 setPauseLine(collected.pauseLine);
                 setDonationHref(collected.donationUrl);
                 setNextOffset(collected.nextOffset);
-                if (collected.paused) {
-                  setLiveRows([]);
-                  return;
+                if (collected.error) setSearchError(collected.error);
+                if (collected.paused || collected.rows.length === 0) return;
+                const last = homeGroups[homeGroups.length - 1];
+                if (last) {
+                  const prior = loadedSearch.current.get(last.id) ?? [];
+                  const seen = new Set(prior.map((item) => item.id));
+                  loadedSearch.current.set(last.id, [...prior, ...collected.rows.filter((item) => !seen.has(item.id))]);
                 }
-                setLiveRows((current) => {
-                  const seen = new Set(current.map((item) => item.id));
-                  return [...current, ...collected.rows.filter((item) => !seen.has(item.id))];
-                });
+                setLiveRows(rowsForQueryBundles(homeGroups.map((group) => ({ id: group.id, query: group.query, rows: loadedSearch.current.get(group.id) ?? [] }))));
               }}
             >
               {loadingMore ? "Loading…" : "Load more"}
             </button>
           ) : null}
+          {meter ? <DonationMeter compact coveredUsd={meter.coveredUsd} budgetUsd={meter.budgetUsd} bonus={meter.bonus} claimCode={meter.claimCode} donationUrl={meter.donationUrl} /> : null}
           <TipLine tip={tip} />
         </div>
       ) : null}
@@ -993,238 +1096,94 @@ function PracticeToolbar({
   );
 }
 
-function siteHost(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
-
 function SearchResultLists({
   items,
-  profileState,
-  enteredAtFor,
+  stateChoice,
+  pinned,
+  saveChecked,
+  onSave,
+  onPin,
   onOpen,
+  onTaxes,
   onEnter,
   onPaid,
+  onCompare,
+  onMail,
+  onZoom,
 }: {
   items: EntrySample[];
-  profileState: string | null;
-  enteredAtFor: (id: string) => string | null;
+  stateChoice: string;
+  pinned: readonly string[];
+  saveChecked: (id: string) => boolean;
+  onSave: (id: string) => void;
+  onPin: (id: string) => void;
   onOpen: (id: string) => void;
+  onTaxes: (id: string) => void;
   onEnter: (item: EntrySample) => void;
   onPaid: () => void;
+  onCompare: () => void;
+  onMail: (id: string) => void;
+  onZoom: () => void;
 }) {
   const buckets = bucketRows(items);
   const anyVerified = items.some((item) => item.listingGroup === "verified");
+  const row = (item: EntrySample) => (
+    <EntrySampleRow
+      item={item}
+      stateChoice={stateChoice}
+      pinned={pinned.includes(item.id)}
+      shared
+      showPin
+      showCount={false}
+      showCalendar={false}
+      saveChecked={saveChecked(item.id)}
+      onSave={() => onSave(item.id)}
+      onPin={() => onPin(item.id)}
+      onOpen={() => onOpen(item.id)}
+      onTaxes={() => onTaxes(item.id)}
+      onEnter={() => onEnter(item)}
+      onPaid={onPaid}
+      onCompare={onCompare}
+      onMail={() => onMail(item.id)}
+      onZoom={onZoom}
+    />
+  );
   return (
     <>
       {anyVerified ? null : <p className="mt-4 text-sm text-[#3c4043]" data-no-verified="yes">No verified giveaways in this search.</p>}
       {buckets.main.length > 0 ? (
-        <ul className="mt-4" data-live-results="list">
-          {buckets.main.map((item) => (
-            <li key={item.id}>
-              <LiveResultRow item={item} profileState={profileState} enteredAt={enteredAtFor(item.id)} onOpen={() => onOpen(item.id)} onEnter={() => onEnter(item)} onPaid={onPaid} />
-            </li>
-          ))}
-        </ul>
+        <section className="mt-4" aria-label="Verified">
+          <h2 className="text-sm font-medium text-[#202124]">Verified ({buckets.main.length})</h2>
+          <ul data-live-results="list">
+            {buckets.main.map((item) => (
+              <li key={item.id}>{row(item)}</li>
+            ))}
+          </ul>
+        </section>
       ) : null}
-      <CollapsedRows title="Needs checking" rows={buckets.needsChecking} profileState={profileState} enteredAtFor={enteredAtFor} onOpen={onOpen} onEnter={onEnter} onPaid={onPaid} />
-      <CollapsedRows title="Paid entries" rows={buckets.paid} profileState={profileState} enteredAtFor={enteredAtFor} onOpen={onOpen} onEnter={onEnter} onPaid={onPaid} />
-      <CollapsedRows title="Related pages" rows={buckets.related} profileState={profileState} enteredAtFor={enteredAtFor} onOpen={onOpen} onEnter={onEnter} onPaid={onPaid} />
+      <ResultGroup title="Needs checking" rows={buckets.needsChecking} open row={row} />
+      <ResultGroup title="Paid entries" rows={buckets.paid} open={false} row={row} />
+      <ResultGroup title="Related pages" rows={buckets.related} open={false} row={row} />
     </>
   );
 }
 
-function CollapsedRows({
-  title,
-  rows,
-  profileState,
-  enteredAtFor,
-  onOpen,
-  onEnter,
-  onPaid,
-}: {
-  title: string;
-  rows: EntrySample[];
-  profileState: string | null;
-  enteredAtFor: (id: string) => string | null;
-  onOpen: (id: string) => void;
-  onEnter: (item: EntrySample) => void;
-  onPaid: () => void;
-}) {
+function ResultGroup({ title, rows, open, row }: { title: string; rows: EntrySample[]; open: boolean; row: (item: EntrySample) => ReactNode }) {
   if (rows.length === 0) return null;
   return (
-    <details className="mt-6" data-result-section={title}>
-      <summary className="cursor-pointer text-sm text-[#3c4043]">{title} ({rows.length})</summary>
+    <details className="mt-6" open={open} data-result-section={title}>
+      <summary className="cursor-pointer text-sm font-medium text-[#202124]">
+        {title} ({rows.length})
+      </summary>
       <ul className="mt-2">
         {rows.map((item) => (
-          <li key={item.id}>
-            <LiveResultRow item={item} profileState={profileState} enteredAt={enteredAtFor(item.id)} onOpen={() => onOpen(item.id)} onEnter={() => onEnter(item)} onPaid={onPaid} />
-          </li>
+          <li key={item.id}>{row(item)}</li>
         ))}
       </ul>
     </details>
   );
 }
 
-function LiveResultRow({
-  item,
-  profileState,
-  onOpen,
-  onEnter,
-  onPaid,
-  enteredAt = null,
-}: {
-  item: EntrySample;
-  profileState: string | null;
-  enteredAt?: string | null;
-  onOpen: () => void;
-  onEnter: () => void;
-  onPaid: () => void;
-}) {
-  const paid = item.purchaseEntry === true || (item.methods ?? []).includes("paid");
-  const free = !paid && (item.methods ?? []).includes("free");
-  const action = entryAction(item);
-  const caption = enterCaption(item);
-  const automatic = action === "enter" && caption.startsWith("Prefill");
-  const endLabel = item.end ? endTagLabel(item.end, new Date()) : null;
-  const ended = endLabel?.startsWith("Ended") === true;
-  const source = watchedSourceFor(item.url);
-  const closed = Boolean(profileState && (source?.stateCautions[profileState] || (item.excludedStates ?? []).includes(profileState)));
-  const pill = "rounded-full px-2 py-0.5 text-xs";
-  const clockLabel = entryClockLabel(item.entryClock ?? "unstated");
-  const nextEntry = nextEligibleAt(item.entryClock ?? "unstated", enteredAt ? new Date(enteredAt) : null, item.rulesTimeZone);
-  const mailLine = item.mailAmoe
-    ? [
-        item.mailAmoe.addressLines.join(", "),
-        item.mailAmoe.cardSize ? `Card: ${item.mailAmoe.cardSize}` : "",
-        item.mailAmoe.postmarkBy ? `Postmark by ${item.mailAmoe.postmarkBy}` : "",
-        item.mailAmoe.receivedBy ? `Received by ${item.mailAmoe.receivedBy}` : "",
-        item.mailAmoe.entryLimit ?? "",
-      ].filter((part) => part.length > 0).join(" · ")
-    : "";
-  return (
-    <article data-live-result={item.url} className="flex items-start gap-4 border-b border-[#ebebeb] py-4">
-      {item.imageUrl ? (
-        // The fetched page supplied this https image.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={item.imageUrl} alt="" className="size-16 shrink-0 rounded object-cover sm:size-20" />
-      ) : null}
-      <div className="min-w-0 flex-1">
-        <a href={item.url} className="text-xl text-[#1a0dab] hover:underline" target="_blank" rel="noreferrer">
-          {item.title}
-        </a>
-        <p className="text-sm text-[#202124]">{siteHost(item.url)}</p>
-        {item.snippet ? <p className="mt-1 text-sm leading-5 text-[#4d5156]">{item.snippet}</p> : null}
-        <a href={item.url} data-result-url={item.url} className="mt-0.5 block truncate text-sm text-[#006621] hover:underline" target="_blank" rel="noreferrer">
-          {item.url}
-        </a>
-        <p className="mt-2 flex flex-wrap gap-1">
-          {free ? <span data-method-badge="free" className={`${pill} bg-[#e6f4ea] text-[#137333]`}>Free</span> : null}
-          {paid ? <span data-method-badge="paid" className={`${pill} bg-[#fff4e5] text-[#8a4b08]`}>Paid</span> : null}
-          {item.freeMethodLabel ? <span data-free-method className={`${pill} bg-[#f1f3f4] text-[#3c4043]`}>{item.freeMethodLabel}</span> : null}
-          {item.ageTag ? <span data-age-tag className={`${pill} bg-[#f1f3f4] text-[#3c4043]`}>{item.ageTag}</span> : null}
-          {item.dealerPickup ? <span data-dealer-tag className={`${pill} bg-[#f1f3f4] text-[#3c4043]`}>Dealer pickup</span> : null}
-          {item.cashNotes?.map((note) => (
-            <span key={note.label} data-cash-note={note.tone} className={note.tone === "positive" ? `${pill} bg-[#e6f4ea] text-[#137333]` : `${pill} bg-[#f1f3f4] text-[#3c4043]`}>
-              {note.label}
-            </span>
-          ))}
-          {endLabel ? <span data-end-tag data-end-state={ended ? "ended" : "open"} className={`${pill} bg-[#f1f3f4] text-[#3c4043]`}>{endLabel}</span> : null}
-          {closed ? <span data-region-tag className={`${pill} bg-[#f1f3f4] text-[#3c4043]`}>Not open in your state</span> : null}
-          {item.liveVerified && !item.rulesScanSkipped ? (
-            item.rulesFoundCount == null ? (
-              <span data-rules-check="missing" className={`${pill} bg-[#f1f3f4] text-[#3c4043]`}>Rules not found</span>
-            ) : (
-              <span data-rules-check={item.rulesFoundCount} className={item.rulesFoundCount >= 6 ? `${pill} bg-[#e6f4ea] text-[#137333]` : `${pill} bg-[#f1f3f4] text-[#3c4043]`}>
-                Rules checked {item.rulesFoundCount}/7
-              </span>
-            )
-          ) : null}
-          {(item.scamPhrases ?? []).length > 0 ? <span data-scam-warning className={`${pill} bg-[#fff4e5] text-[#8a4b08]`}>Scam warning</span> : null}
-          {item.checkedByYou ? <CheckedByYouMark /> : null}
-        </p>
-        {item.rulesNote ? <p data-rules-note className="mt-1 text-sm leading-5 text-[#3c4043]">{item.rulesNote}</p> : null}
-        {item.addonChecked && formatAddonEnd(item.end) ? <p data-addon-end className="mt-1 text-sm leading-5 text-[#3c4043]">{formatAddonEnd(item.end)}</p> : null}
-        {item.addonChecked && item.rulesUrl ? (
-          <a data-open-rules href={item.rulesUrl} className="mt-1 block text-sm text-[#1a0dab] underline" target="_blank" rel="noreferrer">
-            Open rules
-          </a>
-        ) : null}
-        {item.addonVersion ? <p data-addon-version className="mt-1 text-xs leading-4 text-[#3c4043]">Add-on v{item.addonVersion}</p> : null}
-        <label className="mt-2 block text-xs text-[#3c4043]">
-          Paste rules text
-          <textarea data-paste-rules={item.url} className="mt-1 block w-full rounded border border-[#dadce0] p-2 text-xs" rows={4} placeholder="Paste the official rules here" />
-          <button
-            type="button"
-            className="mt-1 rounded-full border border-[#dadce0] px-3 py-1 text-xs"
-            onClick={(event) => {
-              const box = event.currentTarget.parentElement?.querySelector("textarea");
-              const text = box && "value" in box ? String(box.value) : "";
-              void fetch("/api/addon/rules-text", {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({ url: item.url, text }),
-              });
-            }}
-          >
-            Use pasted rules
-          </button>
-        </label>
-        <label className="mt-2 block text-xs text-[#3c4043]">
-          Upload rules PDF
-          <input
-            data-rules-pdf={item.url}
-            className="mt-1 block text-xs"
-            type="file"
-            accept="application/pdf,.pdf"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (!file) return;
-              const body = new FormData();
-              body.set("url", item.url);
-              body.set("file", file);
-              void fetch("/api/addon/rules-upload", { method: "POST", body });
-            }}
-          />
-        </label>
-        {item.lastChecked ? <p data-last-checked className="mt-1 text-xs leading-4 text-[#3c4043]">Last checked {item.lastChecked}</p> : null}
-        {mailLine ? <p data-mail-amoe className="mt-1 text-xs leading-4 text-[#3c4043]">{mailLine}</p> : null}
-        {clockLabel ? (
-          <p data-entry-clock={item.entryClock} className="mt-1 text-xs leading-4 text-[#3c4043]">
-            {clockLabel}
-            {nextEntry ? `. Next entry ${nextEntry.at.toLocaleString(undefined, { timeZoneName: "short" })}. Reminder ${nextEntry.at.toLocaleString(undefined, { timeZoneName: "short" })}.` : ""}
-            {nextEntry?.note ? ` ${ASSUMED_ZONE_NOTE}` : ""}
-          </p>
-        ) : null}
-        {item.unreadDirectory ? (
-          <p data-directory-disclaimer className="mt-1 text-xs leading-4 text-[#3c4043]">
-            Prize Scout can&apos;t read this site automatically. Open it to browse.
-          </p>
-        ) : null}
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          {automatic ? (
-            <button type="button" data-entry-pill className="enter-oval focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1a73e8]" onClick={onEnter}>
-              Enter
-              <span className="sr-only"> {caption}</span>
-            </button>
-          ) : null}
-          {action === "paid" ? (
-            <button type="button" data-entry-pill className="inline-flex h-9 items-center gap-1 rounded-full border-2 border-[#8a4b08] bg-[#fff4e5] px-3 text-sm font-medium text-[#8a4b08]" onClick={onPaid}>
-              <span aria-hidden="true">$</span>
-              Paid
-            </button>
-          ) : null}
-          <button type="button" className="text-sm text-[#174ea6] underline" onClick={onOpen}>
-            Details
-          </button>
-        </div>
-      </div>
-    </article>
-  );
-}
 
 function EntrySampleRow({
   item,
@@ -1314,8 +1273,14 @@ function EntrySampleRow({
         ) : null}
         {onSave ? <Checkbox checked={saveChecked} aria-label={`Save contest ${item.title}`} onCheckedChange={onSave} /> : null}
       </div>
-      <button type="button" className="flex size-[120px] items-center justify-center bg-[#e8eaed] text-center text-xs text-[#3c4043]" aria-label={`Enlarge illustration for ${item.title}`} onClick={onZoom}>
-        Illustration
+      <button type="button" className="flex size-[120px] items-center justify-center overflow-hidden bg-[#e8eaed] text-center text-xs text-[#3c4043]" aria-label={`Enlarge illustration for ${item.title}`} onClick={onZoom}>
+        {item.imageUrl ? (
+          // The fetched page supplied this https image.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={item.imageUrl} alt="" className="size-[120px] object-cover" />
+        ) : (
+          "Illustration"
+        )}
       </button>
       <div className="min-w-0">
         <span
@@ -1356,7 +1321,7 @@ function EntrySampleRow({
             </p>
           ),
         )}
-        <p className="mt-1 text-sm leading-5 text-[#3c4043]">{item.status}</p>
+        <p className="mt-1 text-sm leading-5 text-[#3c4043]" data-check-fact={item.rulesNote || undefined}>{item.status}</p>
         <a href={item.url} data-result-url={item.url} className="mt-0.5 block truncate text-sm text-[#006621] hover:underline" target="_blank" rel="noreferrer">
           {item.url}
         </a>

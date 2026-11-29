@@ -11,7 +11,7 @@ export function SiteFooter() {
           Terms
         </Link>
       </nav>
-      <p className="mt-2">John W Winters IV · Bonners Ferry, Idaho</p>
+      <p className="mt-2">Prize Scout</p>
     </footer>
   );
 }

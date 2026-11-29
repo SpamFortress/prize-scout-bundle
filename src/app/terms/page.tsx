@@ -13,7 +13,7 @@ export default function TermsPage() {
         Effective date: Nov 28, 2026. Last updated: Nov 28, 2026.
       </p>
       <p className="text-sm text-[#3c4043]">
-        These terms are between you and John W Winters IV, Bonners Ferry, Idaho, for the Prize Scout app and its Chrome add-on. This page is not legal advice. The owner should review it before it is published.
+        These terms are between you and the operator of Prize Scout, for the Prize Scout app and its Chrome add-on. This page is not legal advice. The operator should review it before it is published.
       </p>
 
       <h2 className="text-xl">A search and organizing tool</h2>
@@ -28,7 +28,7 @@ export default function TermsPage() {
 
       <h2 className="text-xl">You press Submit</h2>
       <p className="text-sm text-[#3c4043]">
-        Prize Scout never submits an entry. You press the sponsor&apos;s Submit button yourself. It does not fill a paid, purchase-only, or donation-only entry. If a page also has a free method, only that free form is offered for prefill. It does not help with automated or bulk entry, captcha solving, or breaking a contest&apos;s rules. Some hosts are open-only: the page may open, and nothing is filled.
+        Prize Scout never submits an entry. You press the sponsor&apos;s Submit button yourself. It does not fill a page that has a donation or contribution label, or a paid, purchase, or order path, even when that page also has a free method. The note says: This page has a paid or donation option. Fill the free entry form yourself. It does not help with automated or bulk entry, captcha solving, or breaking a contest&apos;s rules. Some hosts are open-only: the page may open, and nothing is filled.
       </p>
 
       <h2 className="text-xl">Free searches and donations</h2>
@@ -48,12 +48,12 @@ export default function TermsPage() {
 
       <h2 className="text-xl">Limitation of liability</h2>
       <p className="text-sm text-[#3c4043]">
-        To the extent the law allows, John W Winters IV is not liable for lost prizes, wrong listings, donation amounts, or other indirect or consequential damages from using Prize Scout. If a liability remains, it is limited to the amount you donated to this project in the three months before the claim, or ten dollars if you donated nothing.
+        To the extent the law allows, the operator is not liable for lost prizes, wrong listings, donation amounts, or other indirect or consequential damages from using Prize Scout. If a liability remains, it is limited to the amount you donated to this project in the three months before the claim, or ten dollars if you donated nothing.
       </p>
 
-      <h2 className="text-xl">Idaho law</h2>
+      <h2 className="text-xl">Governing law</h2>
       <p className="text-sm text-[#3c4043]">
-        These terms are governed by the laws of the State of Idaho, without regard to conflict-of-law rules. Courts in Idaho are the venue, except where the law says a consumer cannot waive a local forum.
+        These terms are governed by the laws of the state where the operator resides, without regard to conflict-of-law rules. Courts in that state are the venue, except where the law says a consumer cannot waive a local forum.
       </p>
 
       <h2 className="text-xl">Changes</h2>

@@ -75,7 +75,8 @@ describe("mocked Brave search", () => {
         }),
       ]);
       expect(await page.locator("[data-entry-id=truck]").count()).toBe(0);
-      expect(await page.getByText("Do not use this title").count()).toBe(1);
+      expect(await page.locator("[data-entry-id]").count()).toBe(1);
+      expect(await page.getByRole("button", { name: "Do not use this title", exact: true }).count()).toBe(1);
       expect(await page.getByText(disclaimer).count()).toBeGreaterThan(0);
       expect(mock.hits).toContain("/search");
       await page.goto(`${scout.origin}/owner?token=owner-test-token`, { waitUntil: "networkidle" });

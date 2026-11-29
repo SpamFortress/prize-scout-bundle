@@ -28,6 +28,21 @@ export interface PrefillReport {
   clickedSubmit: false;
 }
 
+export const PAID_DONATION_NOTE = "This page has a paid or donation option. Fill the free entry form yourself.";
+
+const PURCHASE_DISCLAIMER = /no purchase(?:\s+\w+){0,4}\s+necessary|purchase is not (?:required|necessary)|no purchase required|not a purchase/gi;
+
+/** A donation or contribution label, or a paid, purchase, or order path. A free method on the same page does not lift this. */
+export function pageHasPaidDonationOrOrder(text: string): boolean {
+  if (/\b(?:donat(?:e|es|ed|ing|ion|ions)|contribut(?:e|es|ed|ing|ion|ions))\b/i.test(text)) return true;
+  const stripped = text.replace(PURCHASE_DISCLAIMER, " ");
+  if (/\bpurchas(?:e|es|ed|ing)\b/i.test(stripped)) return true;
+  if (/\bpaid\b/i.test(stripped)) return true;
+  if (/\b(?:place(?:\s+an|\s+your)?\s+order|submit\s+order|order\s+now|order\s+form|add\s+to\s+cart|check\s*out|buy\s+now)\b/i.test(stripped)) return true;
+  if (/\borders?\s+(?:also\s+)?(?:earn|receive|get)\b/i.test(stripped)) return true;
+  return false;
+}
+
 export const SAMPLE_PREFILL_CARD: PrefillCard = {
   name: "Prize Scout Sample",
   email: "sample.entrant@example.com",
@@ -57,6 +72,25 @@ export function entryHostPolicy(url: string): "prefill" | "open-only" {
 /** Runs in the sponsor page. Self-contained so a bookmarklet and the browser test share it. */
 export function fillPrizeScoutForm(profile: PrefillCard): PrefillReport {
   const fields: Array<keyof PrefillCard> = ["name", "email", "phone", "address", "city", "state", "zip", "dob"];
+  // Nested so the bookmarklet string contains the check. It does not close over pageHasPaidDonationOrOrder.
+  function blocked(text: string): boolean {
+    if (/\b(?:donat(?:e|es|ed|ing|ion|ions)|contribut(?:e|es|ed|ing|ion|ions))\b/i.test(text)) return true;
+    const stripped = text.replace(/no purchase(?:\s+\w+){0,4}\s+necessary|purchase is not (?:required|necessary)|no purchase required|not a purchase/gi, " ");
+    if (/\bpurchas(?:e|es|ed|ing)\b/i.test(stripped)) return true;
+    if (/\bpaid\b/i.test(stripped)) return true;
+    if (/\b(?:place(?:\s+an|\s+your)?\s+order|submit\s+order|order\s+now|order\s+form|add\s+to\s+cart|check\s*out|buy\s+now)\b/i.test(stripped)) return true;
+    if (/\borders?\s+(?:also\s+)?(?:earn|receive|get)\b/i.test(stripped)) return true;
+    return false;
+  }
+  const visible = document.body?.innerText || document.documentElement?.innerText || "";
+  if (blocked(visible)) {
+    return {
+      filled: [],
+      notOnPage: fields.filter((field) => profile[field]?.trim()),
+      limits: ["This page has a paid or donation option. Fill the free entry form yourself."],
+      clickedSubmit: false,
+    };
+  }
   const aliases: Record<keyof PrefillCard, string[]> = {
     name: ["name", "fullname", "full_name", "custname", "customername", "firstname", "first_name"],
     email: ["email", "emailaddress", "custemail", "mail"],

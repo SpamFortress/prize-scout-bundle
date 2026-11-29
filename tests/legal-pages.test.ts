@@ -17,13 +17,20 @@ describe("privacy and terms", () => {
     expect(privacy).toContain("Ko-fi");
     expect(privacy).toContain("HttpOnly");
     expect(privacy).toContain("ps_id");
-    expect(privacy).toContain("TODO-contact@example.com");
+    expect(privacy).toContain("PRIZE_SCOUT_CONTACT_EMAIL");
+    expect(privacy).toContain("Delete my data");
     expect(privacy).toContain("Nov 28, 2026");
     expect(privacy).toContain("not written to D1");
+    expect(privacy).not.toContain("Winters");
+    expect(privacy).not.toContain("Bonners");
     expect(terms).toContain("Nov 28, 2026");
-    expect(terms).toContain("Idaho");
+    expect(terms).toContain("the state where the operator resides");
+    expect(terms).toContain("ten dollars");
     expect(terms).toContain("never submits");
     expect(terms).toContain("not legal advice");
+    expect(terms).toContain("Fill the free entry form yourself");
+    expect(terms).not.toContain("Winters");
+    expect(terms).not.toContain("Idaho");
   });
 
   it("links privacy and terms from the footer, About, Profile, and the add-on", () => {
@@ -51,6 +58,8 @@ describe("privacy and terms", () => {
       expect(privacyHtml).toContain("Brave");
       expect(privacyHtml).toContain("Ko-fi");
       expect(privacyHtml).toContain("ps_id");
+      expect(privacyHtml).toContain("TODO-contact@example.com");
+      expect(privacyHtml).not.toContain("Winters");
       expect(privacyHtml).toContain('href="/privacy"');
       expect(privacyHtml).toContain('href="/terms"');
       expect(termsHtml).toContain("never submits");

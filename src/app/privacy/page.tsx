@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { contactEmail, contactEmailIsPlaceholder } from "@/domain/contact";
 
 export const metadata = {
   title: "Privacy · Prize Scout",
@@ -6,6 +7,8 @@ export const metadata = {
 };
 
 export default function PrivacyPage() {
+  const email = contactEmail();
+  const placeholder = contactEmailIsPlaceholder(email);
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-4 pt-20 pb-16 text-[#202124]">
       <h1 className="text-3xl font-normal">Privacy</h1>
@@ -13,7 +16,7 @@ export default function PrivacyPage() {
         Effective date: Nov 28, 2026. Last updated: Nov 28, 2026.
       </p>
       <p className="text-sm text-[#3c4043]">
-        Prize Scout is run by John W Winters IV in Bonners Ferry, Idaho. This page describes what this app actually stores and sends. It is not a legal opinion. The owner should review it before it is published.
+        Prize Scout is run by the operator. This page describes what this app actually stores and sends. It is not a legal opinion. The operator should review it before it is published.
       </p>
 
       <h2 className="text-xl">No account</h2>
@@ -27,7 +30,7 @@ export default function PrivacyPage() {
       </p>
       <ul className="list-disc space-y-1 pl-5 text-sm text-[#3c4043]">
         <li>Search usage counts: how many searches ran, a hash of the browser id for the day, and which queries were already counted that day. The hash is not your email.</li>
-        <li>A same-day search cache: the listings returned for a query. It is dropped when the search-cap day changes. The default day boundary is midnight America/Boise.</li>
+        <li>A same-day search cache: the listings returned for a query. It is dropped when the search-cap day changes. The day boundary is midnight in the operator&apos;s time zone.</li>
         <li>Add-on checks: the page address, a snapshot of the page you checked, the note, and the end date the add-on read.</li>
         <li>The add-on pairing token for that browser, and the previous token after you rotate it.</li>
         <li>The server can also keep documents named saved, entries, and profile if a request sends them. The Profile screen in this app does not send them. Country, state, age, and the contest email on that screen stay in the open tab&apos;s memory only. They are not written to browser storage or the server by that screen.</li>
@@ -60,16 +63,12 @@ export default function PrivacyPage() {
 
       <h2 className="text-xl">Prefill stays on your device</h2>
       <p className="text-sm text-[#3c4043]">
-        A bookmarklet types name, email, phone, street, city, state, ZIP, and date of birth into the sponsor page you already opened. That typing happens in your browser. Prize Scout does not send those prefill fields to its server. Name, phone, street, and date of birth are not stored on the Profile screen. The Chrome add-on stores the pairing token and the practice-app address in the extension&apos;s own local storage on your computer. When you click Check this tab, it sends the open page&apos;s text to the app you paired, which is the practice app on 127.0.0.1 unless you point it somewhere else.
+        A bookmarklet can type name, email, phone, street, city, state, ZIP, and date of birth into a free sponsor form you already opened. It does not type anything when the page has a donation or contribution label, or a paid, purchase, or order path, even if a free method is also on that page. The same refusal applies to the add-on filler. That typing, when it happens, stays in your browser. Prize Scout does not send those prefill fields to its server. Name, phone, street, and date of birth are not stored on the Profile screen. The Chrome add-on stores the pairing token and the practice-app address in the extension&apos;s own local storage on your computer. When you click Check this tab, it sends the open page&apos;s text to the app you paired, which is the practice app on 127.0.0.1 unless you point it somewhere else.
       </p>
 
       <h2 className="text-xl">How to delete data</h2>
       <p className="text-sm text-[#3c4043]">
-        Clear the ps_id cookie in your browser to drop the id from that browser. On the hosted app, a new visit then gets a new id. Documents already stored for the old id are not deleted by clearing the cookie. There is no delete button in the app. To ask for server copies to be removed, email{" "}
-        <a className="text-[#1a0dab] hover:underline" href="mailto:TODO-contact@example.com">
-          TODO-contact@example.com
-        </a>
-        . That address is a placeholder until the owner replaces it. The search cache expires at the next cap-day reset. Donor bonus searches do not expire unless the operator sets an expiry. Rate-limit counts last about a minute in memory.
+        Use Delete my data on the Profile page. Confirm the step. On the Mac practice copy, which keeps the operator&apos;s own files, type DELETE as well. That removes the documents stored for this browser id: usage counts, the search cache, saved items, entries, profile, add-on checks, and the pairing token. It then clears the ps_id cookie. Donation amounts stay in the ledger without this browser&apos;s id, the claim codes for this id are removed, and any remaining bonus searches are lost. You do not need to email anyone to delete that data. A later visit on the hosted app gets a new id. The search cache would also have expired at the next cap-day reset. Donor bonus searches do not expire unless the operator sets an expiry, until you delete them here. Rate-limit counts last about a minute in memory and are not a stored document.
       </p>
 
       <h2 className="text-xl">Children and age</h2>
@@ -79,11 +78,11 @@ export default function PrivacyPage() {
 
       <h2 className="text-xl">Contact</h2>
       <p className="text-sm text-[#3c4043]">
-        John W Winters IV, Bonners Ferry, Idaho. Email{" "}
-        <a className="text-[#1a0dab] hover:underline" href="mailto:TODO-contact@example.com">
-          TODO-contact@example.com
-        </a>{" "}
-        (placeholder — replace before publication).
+        Prize Scout. Email{" "}
+        <a className="text-[#1a0dab] hover:underline" href={`mailto:${email}`}>
+          {email}
+        </a>
+        {placeholder ? " (placeholder — the operator replaces PRIZE_SCOUT_CONTACT_EMAIL before publication)." : "."} Deletion uses the Profile button and does not need this address.
       </p>
       <p className="text-sm">
         <Link href="/terms" className="text-[#1a0dab] hover:underline">

@@ -133,6 +133,10 @@ export async function authorizeBrowserToken(token: string): Promise<{ ok: true; 
   return { ok: false, status: 401, message: PAIRING_REJECTED };
 }
 
+export function forgetBrowserPairing(userId: string): void {
+  buckets.delete(userId);
+}
+
 export function resetBrowserPairingForTests(): void {
   buckets.clear();
 }

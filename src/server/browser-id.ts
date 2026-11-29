@@ -64,6 +64,12 @@ export function browserCookieHeader(sealed: string, secure: boolean): string {
   return parts.join("; ");
 }
 
+export function clearBrowserCookieHeader(secure: boolean): string {
+  const parts = [`${BROWSER_COOKIE}=`, "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=0"];
+  if (secure) parts.push("Secure");
+  return parts.join("; ");
+}
+
 export function requestIsLoopback(request: Request): boolean {
   try {
     const host = new URL(request.url).hostname.replace(/^\[|\]$/g, "");

@@ -1,6 +1,11 @@
 const WINDOW_MS = 60_000;
-const PER_ID = process.env.VITEST === "true" ? 10_000 : 60;
-const PER_IP = process.env.VITEST === "true" ? 10_000 : 120;
+
+function limit(kind: "id" | "ip"): number {
+  const test = Number(process.env.PRIZE_SCOUT_RATE_TEST_LIMIT ?? "");
+  if (process.env.VITEST === "true" && Number.isFinite(test) && test >= 1) return test;
+  if (process.env.VITEST === "true") return 10_000;
+  return kind === "id" ? 60 : 120;
+}
 
 const hits = new Map<string, number[]>();
 
@@ -28,8 +33,8 @@ export function clientIp(request: Request): string {
 /** In-memory window. A forged cookie never reaches this with another person's id. */
 export function rateLimit(input: { id: string; ip: string; now?: number }): { ok: true } | { ok: false; message: string } {
   const now = input.now ?? Date.now();
-  if (!allow(`id:${input.id}`, PER_ID, now)) return { ok: false, message: "Too many requests for this browser. Wait a minute and try again." };
-  if (!allow(`ip:${input.ip}`, PER_IP, now)) return { ok: false, message: "Too many requests from this network. Wait a minute and try again." };
+  if (!allow(`id:${input.id}`, limit("id"), now)) return { ok: false, message: "Too many requests for this browser. Wait a minute and try again." };
+  if (!allow(`ip:${input.ip}`, limit("ip"), now)) return { ok: false, message: "Too many requests from this network. Wait a minute and try again." };
   return { ok: true };
 }
 

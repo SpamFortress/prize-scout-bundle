@@ -9,6 +9,7 @@ export interface DocumentWriteOptions {
 export interface DocumentStore {
   read(key: string): Promise<string | null>;
   write(key: string, value: string, options?: DocumentWriteOptions): Promise<void>;
+  remove(key: string): Promise<void>;
 }
 
 export interface D1Statement {
@@ -31,6 +32,15 @@ export function readFsDocument(directory: string, key: string): string | null {
     return readFileSync(path.join(directory, `${safeKey(key)}.json`), "utf8");
   } catch {
     return null;
+  }
+}
+
+export function removeFsDocument(directory: string, key: string): void {
+  const file = path.join(directory, `${safeKey(key)}.json`);
+  try {
+    unlinkSync(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 }
 
@@ -61,6 +71,9 @@ export function fsDocumentStore(directory: string): DocumentStore {
     async write(key, value, options) {
       writeFsDocument(directory, key, value, options);
     },
+    async remove(key) {
+      removeFsDocument(directory, key);
+    },
   };
 }
 
@@ -76,6 +89,9 @@ export function d1DocumentStore(db: D1Like): DocumentStore {
         .prepare("INSERT INTO app_documents (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
         .bind(safeKey(key), value)
         .run();
+    },
+    async remove(key) {
+      await db.prepare("DELETE FROM app_documents WHERE key = ?").bind(safeKey(key)).run();
     },
   };
 }

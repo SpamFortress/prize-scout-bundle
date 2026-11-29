@@ -19,6 +19,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AddonPairingToken } from "@/components/addon-pairing-token";
+import { DeleteMyData } from "@/components/delete-my-data";
 import { CleanupRow } from "@/components/cleanup-row";
 import { useScout } from "@/components/scout-provider";
 import { cn } from "@/lib/utils";
@@ -169,6 +170,7 @@ export default function ProfilePage() {
           </a>
         </div>
       </form>
+      <DeleteMyData />
     </main>
   );
 }

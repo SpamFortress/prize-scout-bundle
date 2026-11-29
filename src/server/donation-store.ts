@@ -14,7 +14,7 @@ import {
   splitDonation,
   type SearchFunding,
 } from "@/domain/donations";
-import { dataDirectory, openDocumentStore, readFsDocument, writeFsDocument } from "./document-store";
+import { dataDirectory, openDocumentStore, readFsDocument, writeFsDocument, type DocumentStore } from "./document-store";
 import { userDocKey } from "./user-scope";
 
 const LEDGER_KEY = "donations";
@@ -405,6 +405,36 @@ export async function ownerDonationView(): Promise<{ donations: OwnerDonation[];
     monthSpendUsd: ledger.monthSpendUsd,
     monthCoveredUsd: ledger.monthCoveredUsd,
   };
+}
+
+/** Drops the browser link. The amount stays on the ledger. Claim codes for this id are removed. */
+export async function unlinkBrowserDonations(userId: string, store?: DocumentStore): Promise<void> {
+  return withLock(async () => {
+    const read = (key: string) => (store ? store.read(key) : readRaw(key));
+    const write = (key: string, value: string) => (store ? store.write(key, value) : writeRaw(key, value));
+    const claimsRaw = await read(CLAIM_KEY);
+    if (claimsRaw) {
+      let claims: ClaimIndex = { codes: {} };
+      try {
+        const parsed = JSON.parse(claimsRaw) as ClaimIndex;
+        claims = { codes: parsed.codes ?? {} };
+      } catch {
+        claims = { codes: {} };
+      }
+      for (const [code, owner] of Object.entries(claims.codes)) {
+        if (owner === userId) delete claims.codes[code];
+      }
+      await write(CLAIM_KEY, JSON.stringify(claims));
+    }
+    const ledgerRaw = await read(LEDGER_KEY);
+    if (ledgerRaw) {
+      const ledger = parseLedger(ledgerRaw);
+      for (const record of ledger.records) {
+        if (record.browserId === userId) record.browserId = null;
+      }
+      await write(LEDGER_KEY, JSON.stringify(ledger));
+    }
+  });
 }
 
 export function resetDonationsForTests(): void {

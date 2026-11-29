@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { DEFAULT_CHECKED, type Cost, type Order } from "@/app/design-preview/sample-data";
-import { addPracticeSearch, commitPracticeSearch, parkPracticeSearch, type FrequencyFilter, type MethodFilter, type PracticeOrder, type PracticeScope, type PracticeSearchGroup } from "@/app/design-preview/entries-sample";
+import { appendPracticeSearch, clearPracticeSearch, parkPracticeSearch, removePracticeSearch, replacePracticeSearch, type FrequencyFilter, type MethodFilter, type PracticeOrder, type PracticeScope, type PracticeSearchGroup } from "@/app/design-preview/entries-sample";
 import { SAMPLE_RECEIPTS, type SampleReceipt } from "@/app/design-preview/profile-sample";
 import type { EntryLogRecord, PreparedContestHandoff } from "@/domain/entry-log";
 import type { Source } from "@/domain/types";
@@ -51,9 +51,13 @@ interface PracticeValue {
   homeAtFront: boolean;
   setHomeAtFront: (value: boolean) => void;
   homeGroups: PracticeSearchGroup[];
-  /** False when the query is blank. A blank search does not open the results layout. */
+  /** False when the query is blank. Search replaces every chip with this query. */
   commitHomeSearch: (query: string) => boolean;
+  /** Appends the typed query as another chip. A blank query does nothing. */
   addHomeSearch: () => void;
+  removeHomeSearch: (id: string) => void;
+  /** Drops every search chip and its results. Saved and Entries stay. */
+  clearHomeSearch: () => void;
   /** Clears the front editor and parks the open request. Stored requests and bookmarks stay. */
   prepareFront: () => void;
   /** Parks the open request without changing the editor. */
@@ -125,19 +129,26 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       setHomeAtFront,
       homeGroups,
       commitHomeSearch: (query) => {
-        const next = commitPracticeSearch(homeGroups, query, `sample-request-${homeSeq}`);
+        const next = replacePracticeSearch(query, `sample-request-${homeSeq}`);
         if (!next) return false;
-        if (next.length !== homeGroups.length) setHomeSeq((current) => current + 1);
+        setHomeSeq((current) => current + 1);
         setHomeGroups(next);
         setHomeDraft(query.trim());
         setHomeAtFront(false);
         return true;
       },
       addHomeSearch: () => {
-        const next = addPracticeSearch(homeGroups);
-        if (!next.cleared) return;
-        setHomeGroups(next.groups);
+        const next = appendPracticeSearch(homeGroups, homeDraft, `sample-request-${homeSeq}`);
+        if (!next || next.length === homeGroups.length) return;
+        setHomeSeq((current) => current + 1);
+        setHomeGroups(next);
         setHomeDraft("");
+      },
+      removeHomeSearch: (id) => setHomeGroups((current) => removePracticeSearch(current, id)),
+      clearHomeSearch: () => {
+        setHomeGroups(clearPracticeSearch());
+        setHomeDraft("");
+        setHomeAtFront(true);
       },
       prepareFront: () => {
         setHomeGroups((current) => parkPracticeSearch(current));
