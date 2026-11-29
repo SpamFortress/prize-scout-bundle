@@ -364,13 +364,15 @@ export function filterPracticeRows(
     return haystack.includes(needle);
   });
   const copy = [...rows];
-  copy.sort((a, b) => {
-    if (input.order === "oldest") return (a.published ?? a.end).localeCompare(b.published ?? b.end);
-    if (input.order === "ending-soonest") return a.end.localeCompare(b.end);
-    if (input.order === "ending-latest") return b.end.localeCompare(a.end);
-    return (b.published ?? b.end).localeCompare(a.published ?? a.end);
-  });
+  copy.sort((a, b) => comparePracticeOrder(a, b, input.order));
   return copy;
+}
+
+export function comparePracticeOrder(a: { published?: string; end: string }, b: { published?: string; end: string }, order: PracticeOrder): number {
+  if (order === "oldest") return (a.published ?? a.end).localeCompare(b.published ?? b.end);
+  if (order === "ending-soonest") return a.end.localeCompare(b.end);
+  if (order === "ending-latest") return b.end.localeCompare(a.end);
+  return (b.published ?? b.end).localeCompare(a.published ?? a.end);
 }
 
 /** Each sample appears once, in the earliest request that matches it. */

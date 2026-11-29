@@ -60,9 +60,12 @@ import {
   applyAddonOverlay,
   sampleFromSearchListing,
   rowsForQueryBundles,
+  comparePracticeOrder,
+  matchesFrequency,
   SEARCHING_LABEL,
   SEARCH_FAILED,
   type PracticeSearchGroup,
+  type FrequencyFilter,
   rulesReading,
   PAID_CAPTION,
   PRACTICE_REGIONS,
@@ -172,6 +175,8 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     liveFilters,
     new Date(),
   );
+  const homeShown = [...filteredLive.shown.filter((item) => matchesFrequency(item, tab?.frequency ?? "all"))].sort((a, b) => comparePracticeOrder(a, b, tab?.order ?? "newest"));
+  const homeHidden = verifiedRows.length - homeShown.length;
   const catalog = [...verifiedRows, ...samples];
   const visible = tab && scope && practice
     ? filterPracticeRows(catalog, { scope, savedIds: practice.checked, query: tab.query, sources: tab.sources, method: tab.method, frequency: tab.frequency, order: tab.order, region: tab.region })
@@ -501,23 +506,29 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
             {SEARCH_DISCLAIMER}
           </p>
           <div className="mx-auto max-w-5xl">
-            <PracticeToolbar tab={tab} showQuery={false} onChange={(patch) => practice.setTabFilter("home", patch)} />
-            <LiveResultFilters
-              filters={liveFilters}
-              hidden={filteredLive.hidden}
-              onChange={setLiveFilters}
-              onClear={() => setLiveFilters(OPEN_LIVE_FILTERS)}
+            <HomeSearchControls
+              sources={liveFilters.sources}
+              onSources={(next) => {
+                practice.setTabFilter("home", { sources: next });
+                setLiveFilters((current) => ({ ...current, sources: next }));
+              }}
+              sort={tab.order}
+              onSort={(order) => practice.setTabFilter("home", { order })}
+              show={{ freeOnly: liveFilters.freeOnly, eligibility: liveFilters.eligibility, instantWin: liveFilters.instantWin, mailIn: liveFilters.mailIn }}
+              onShow={(patch) => setLiveFilters((current) => ({ ...current, ...patch }))}
+              entry={tab.frequency ?? "all"}
+              onEntry={(frequency) => {
+                practice.setTabFilter("home", { frequency });
+                setLiveFilters((current) => ({ ...current, daily: frequency === "daily" }));
+              }}
+              queries={homeGroups}
+              onRemove={(id) => practice.removeHomeSearch(id)}
+              hidden={homeHidden}
+              onClearFilters={() => {
+                practice.setTabFilter("home", { frequency: "all", sources: [...LIVE_SOURCES] });
+                setLiveFilters(OPEN_LIVE_FILTERS);
+              }}
             />
-            <div className="mt-3 flex flex-wrap gap-2" data-search-chips="yes" aria-label="Current searches">
-              {homeGroups.map((group) => (
-                <span key={group.id} className="inline-flex items-center gap-1 rounded-full border border-[#dadce0] bg-white px-3 py-1 text-sm text-[#202124]">
-                  {group.query}
-                  <button type="button" className="text-[#70757a] hover:text-[#202124]" aria-label={`Remove ${group.query}`} onClick={() => practice.removeHomeSearch(group.id)}>
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
           </div>
         </form>
       ) : (
@@ -580,7 +591,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           ) : null}
           {filteredLive.shown.length > 0 ? (
             <SearchResultLists
-              items={filteredLive.shown}
+              items={homeShown}
               stateChoice={stateChoice}
               pinned={pinned}
               saveChecked={(id) => Boolean(practice?.checked.includes(id))}
@@ -899,65 +910,115 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   );
 }
 
-function LiveResultFilters({
-  filters,
+function HomeSearchControls({
+  sources,
+  onSources,
+  sort,
+  onSort,
+  show,
+  onShow,
+  entry,
+  onEntry,
+  queries,
+  onRemove,
   hidden,
-  onChange,
-  onClear,
+  onClearFilters,
 }: {
-  filters: LiveFilterState;
+  sources: Source[];
+  onSources: (next: Source[]) => void;
+  sort: "newest" | "oldest" | "ending-soonest" | "ending-latest";
+  onSort: (order: "newest" | "oldest" | "ending-soonest" | "ending-latest") => void;
+  show: { freeOnly: boolean; eligibility: boolean; instantWin: boolean; mailIn: boolean };
+  onShow: (patch: Partial<LiveFilterState>) => void;
+  entry: FrequencyFilter;
+  onEntry: (frequency: FrequencyFilter) => void;
+  queries: PracticeSearchGroup[];
+  onRemove: (id: string) => void;
   hidden: number;
-  onChange: (next: LiveFilterState) => void;
-  onClear: () => void;
+  onClearFilters: () => void;
 }) {
-  const pill = "h-8 rounded-full border px-3 text-sm";
-  const on = "border-[#202124] bg-[#f1f3f4] font-medium";
-  const off = "border-[#dadce0] bg-white font-normal";
+  const sourceChoices = [
+    ["web", "Web"],
+    ["x", "X"],
+    ["facebook", "Facebook"],
+    ["instagram", "Instagram"],
+  ] as const;
+  const showChoices = [
+    ["freeOnly", "Free only"],
+    ["eligibility", "US eligible"],
+    ["instantWin", "Instant win"],
+    ["mailIn", "Mail-in"],
+  ] as const;
+  function toggleSource(id: Source, checked: boolean) {
+    const next = new Set(sources);
+    if (checked) next.add(id);
+    else next.delete(id);
+    onSources(sourceChoices.map(([value]) => value).filter((value) => next.has(value)));
+  }
   return (
-    <div className="mt-4">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Result filters">
-        <button type="button" aria-pressed={filters.freeOnly} className={`${pill} ${filters.freeOnly ? on : off}`} onClick={() => onChange({ ...filters, freeOnly: !filters.freeOnly })}>
-          Free only
-        </button>
-        <button type="button" aria-pressed={filters.eligibility} className={`${pill} ${filters.eligibility ? on : off}`} onClick={() => onChange({ ...filters, eligibility: !filters.eligibility })}>
-          United States eligibility
-        </button>
-        <button type="button" aria-pressed={filters.endsSoon} className={`${pill} ${filters.endsSoon ? on : off}`} onClick={() => onChange({ ...filters, endsSoon: !filters.endsSoon })}>
-          Ending soon
-        </button>
-        <button type="button" aria-pressed={filters.instantWin} className={`${pill} ${filters.instantWin ? on : off}`} onClick={() => onChange({ ...filters, instantWin: !filters.instantWin })}>
-          Instant win
-        </button>
-        <button type="button" aria-pressed={filters.mailIn} className={`${pill} ${filters.mailIn ? on : off}`} onClick={() => onChange({ ...filters, mailIn: !filters.mailIn })}>
-          Mail-in
-        </button>
-        <button type="button" aria-pressed={filters.daily} className={`${pill} ${filters.daily ? on : off}`} onClick={() => onChange({ ...filters, daily: !filters.daily })}>
-          Daily
-        </button>
-        {LIVE_SOURCES.map((source) => {
-          const selected = filters.sources.includes(source);
-          const label = source === "web" ? "Web" : source === "x" ? "X" : source === "facebook" ? "Facebook" : "Instagram";
-          return (
-            <button
-              key={source}
-              type="button"
-              aria-pressed={selected}
-              className={`${pill} ${selected ? on : off}`}
-              onClick={() => onChange({ ...filters, sources: selected ? filters.sources.filter((item) => item !== source) : [...filters.sources, source] })}
-            >
+    <div className="mt-3 text-sm text-[#202124]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Sources">
+          <span className="text-[#3c4043]">Sources:</span>
+          {sourceChoices.map(([id, label]) => (
+            <Label key={id} className="gap-2 font-normal">
+              <Checkbox aria-label={label} checked={sources.includes(id)} onCheckedChange={(checked) => toggleSource(id, checked === true)} />
               {label}
-            </button>
-          );
-        })}
+            </Label>
+          ))}
+        </div>
+        <label className="ml-auto inline-flex items-center gap-2">
+          Sort:
+          <select aria-label="Sort" value={sort} onChange={(event) => onSort(event.target.value as typeof sort)} className="h-8 bg-transparent text-sm text-[#202124]">
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
+            <option value="ending-soonest">Ending soonest</option>
+            <option value="ending-latest">Ending latest</option>
+          </select>
+        </label>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Show">
+          <span className="text-[#3c4043]">Show:</span>
+          {showChoices.map(([id, label]) => (
+            <Label key={id} className="gap-2 font-normal">
+              <Checkbox aria-label={label} checked={show[id]} onCheckedChange={(checked) => onShow({ [id]: checked === true })} />
+              {label}
+            </Label>
+          ))}
+        </div>
+        <label className="inline-flex items-center gap-2">
+          Entry:
+          <select aria-label="Entry" value={entry} onChange={(event) => onEntry(event.target.value as FrequencyFilter)} className="h-8 bg-transparent text-sm text-[#202124]">
+            <option value="all">Any</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="once">One-time</option>
+            <option value="unknown">Not stated</option>
+          </select>
+        </label>
       </div>
       {hidden > 0 ? (
-        <p className="mt-3 text-sm text-[#3c4043]" data-filters-hidden={hidden}>
+        <p className="mt-2 text-sm text-[#3c4043]" data-filters-hidden={hidden}>
           {hidden} hidden by filters{" "}
-          <button type="button" className="font-medium text-[#174ea6] underline" onClick={onClear}>
+          <button type="button" className="font-medium text-[#174ea6] underline" onClick={onClearFilters}>
             Clear filters
           </button>
         </p>
       ) : null}
+      <p className="mt-3" data-searches="yes" aria-label="Searches">
+        <span className="text-[#3c4043]">Searches:</span>{" "}
+        {queries.length === 0 ? <span className="text-[#70757a]">None</span> : null}
+        {queries.map((group, index) => (
+          <span key={group.id}>
+            {index > 0 ? <span className="text-[#70757a]"> · </span> : null}
+            {group.query}{" "}
+            <button type="button" className="text-[#70757a] hover:text-[#202124]" aria-label={`Remove ${group.query}`} onClick={() => onRemove(group.id)}>
+              ✕
+            </button>
+          </span>
+        ))}
+      </p>
     </div>
   );
 }
