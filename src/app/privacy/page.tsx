@@ -35,6 +35,7 @@ export default function PrivacyPage() {
         <li>The add-on pairing token for that browser, and the previous token after you rotate it.</li>
         <li>The server can also keep documents named saved, entries, and profile if a request sends them. The Profile screen in this app does not send them. Country, state, age, and the contest email on that screen stay in the open tab&apos;s memory only. They are not written to browser storage or the server by that screen.</li>
         <li>Donation records, described below.</li>
+        <li>Facts you confirm from a page you opened: the contest address, the fact, this browser id, and a salted hash of the network address mixed with the day. The raw address is not stored. That hash changes the next day. The daily count of rewards for an address stays in memory and is dropped when the server stops.</li>
       </ul>
 
       <h2 className="text-xl">Brave Search</h2>
@@ -68,7 +69,7 @@ export default function PrivacyPage() {
 
       <h2 className="text-xl">How to delete data</h2>
       <p className="text-sm text-[#3c4043]">
-        Use Delete my data on the Profile page. Confirm the step. On the Mac practice copy, which keeps the operator&apos;s own files, type DELETE as well. That removes the documents stored for this browser id: usage counts, the search cache, saved items, entries, profile, add-on checks, and the pairing token. It then clears the ps_id cookie. Donation amounts stay in the ledger without this browser&apos;s id, the claim codes for this id are removed, and any remaining bonus searches are lost. You do not need to email anyone to delete that data. A later visit on the hosted app gets a new id. The search cache would also have expired at the next cap-day reset. Donor bonus searches do not expire unless the operator sets an expiry, until you delete them here. Rate-limit counts last about a minute in memory and are not a stored document.
+        Use Delete my data on the Profile page. Confirm the step. On the Mac practice copy, which keeps the operator&apos;s own files, type DELETE as well. That removes the documents stored for this browser id: usage counts, the search cache, saved items, entries, profile, add-on checks, the pairing token, and check confirmations and their credits. It then clears the ps_id cookie. Donation amounts stay in the ledger without this browser&apos;s id, the claim codes for this id are removed, and any remaining bonus searches are lost. You do not need to email anyone to delete that data. A later visit on the hosted app gets a new id. The search cache would also have expired at the next cap-day reset. Donor bonus searches do not expire unless the operator sets an expiry, until you delete them here. Rate-limit counts last about a minute in memory and are not a stored document.
       </p>
 
       <h2 className="text-xl">Children and age</h2>

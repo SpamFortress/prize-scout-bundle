@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FORTRESS_CHAT_ASK } from "@/domain/chat";
 import {
   describeFortressDraft,
@@ -28,6 +28,20 @@ export default function ProfilePage() {
   const scout = useScout();
   const [personalDraft, setPersonalDraft] = useState("");
   const [dedicatedDraft, setDedicatedDraft] = useState(scout.profile.dedicatedEmail ?? "");
+  const [creditLine, setCreditLine] = useState("");
+  useEffect(() => {
+    let stop = false;
+    fetch("/api/rewards")
+      .then((response) => response.json())
+      .then((body: { ok?: boolean; earned?: number; pending?: number }) => {
+        if (stop || !body.ok) return;
+        setCreditLine(`Earned bonus searches: ${body.earned ?? 0}. Pending checks: ${body.pending ?? 0}.`);
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, []);
   const unsaved = profileIsNotSaved();
   const countries = Object.entries(COUNTRIES).sort((a, b) => a[1].localeCompare(b[1]));
   const states = Object.entries(US_STATES).sort((a, b) => a[1].localeCompare(b[1]));
@@ -46,6 +60,7 @@ export default function ProfilePage() {
       </p>
       <AddonPairingToken />
       <p className="mt-2 text-sm text-[#70757a]">{unsaved.reason}</p>
+      {creditLine ? <p className="mt-2 text-sm text-[#3c4043]" data-check-credit="yes">{creditLine}</p> : null}
       {scout.notice ? <p className="mt-4 text-sm">{scout.notice}</p> : null}
       <form className="mt-6 space-y-5" onSubmit={(event) => event.preventDefault()}>
         <label className="block text-sm">

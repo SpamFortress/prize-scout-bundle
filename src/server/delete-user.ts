@@ -1,6 +1,7 @@
 import { resetAddonChecksForTests } from "./addon-pairing";
 import { forgetBrowserPairing } from "./browser-pairing";
 import { openDocumentStore, type DocumentStore } from "./document-store";
+import { scrubCheckRewards } from "./check-reward";
 import { unlinkBrowserDonations } from "./donation-store";
 import { OWNER_BROWSER_ID, legacyDocKey, userDocKey, type UserDocKind } from "./user-scope";
 
@@ -48,6 +49,7 @@ export async function deleteBrowserData(userId: string, store?: DocumentStore): 
     }
   }
   await unlinkBrowserDonations(userId, target);
+  await scrubCheckRewards(userId, target);
   forgetBrowserPairing(userId);
   if (userId === OWNER_BROWSER_ID) resetAddonChecksForTests();
   return removed;

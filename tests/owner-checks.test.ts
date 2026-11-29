@@ -1,5 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
-const PRIVATE_FIXTURES = existsSync(new URL("./fixtures/retest/vance-ruger.html", import.meta.url));
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { formatAddonEnd, statedEndIso } from "@/domain/dates";
 import { applyAddonOverlay, enterMode, rulesReading, type EntrySample } from "@/app/design-preview/entries-sample";
@@ -182,7 +181,7 @@ function fixture(name: string): string {
 }
 
 describe("owner add-on recheck", () => {
-  it.skipIf(!PRIVATE_FIXTURES)("uses the Mystery Giveaway rules when the page also has SMS rules", () => {
+  it("uses the Mystery Giveaway rules when the page also has SMS rules", () => {
     const row = classifyRenderedPage(fixture("americantrucks-two-rules.html"), "https://www.americantrucks.com/at-sweepstakes.html", NOW);
     expect(row.endIso).toBe("2026-11-18");
     expect(row.rulesNote).not.toMatch(/open the rules page/i);
@@ -200,7 +199,7 @@ describe("owner add-on recheck", () => {
     expect(row.endIso).toBeNull();
   });
 
-  it.skipIf(!PRIVATE_FIXTURES)("re-decides a folded Malecki rules page instead of asking for it again", () => {
+  it("re-decides a folded Malecki rules page instead of asking for it again", () => {
     const entryHtml = fixture("malecki-entry.html");
     const rulesHtml = fixture("malecki-rules.html");
     const entry = classifyRenderedPage(entryHtml, "https://johnmalecki.com/pages/milwaukeegiveaway", NOW);
@@ -218,14 +217,14 @@ describe("owner add-on recheck", () => {
     expect(row?.listingGroup).not.toBe("verified");
   });
 
-  it.skipIf(!PRIVATE_FIXTURES)("says the rules were not on the page when there is no rules link", () => {
+  it("says the rules were not on the page when there is no rules link", () => {
     const row = classifyRenderedPage(fixture("vance-ruger.html"), "https://www.vanceoutdoors.com/ruger-sfar", NOW);
     expect(row.rulesNote).toBe("Official rules not found on this page. End date not stated.");
     expect(row.listingGroup).not.toBe("verified");
     expect(row.endIso).toBeNull();
   });
 
-  it.skipIf(!PRIVATE_FIXTURES)("lists a page with no rules below a page that has rules", async () => {
+  it("lists a page with no rules below a page that has rules", async () => {
     setPairingTokenForTests("sort-token");
     saveAddonCheck({
       url: "https://www.vanceoutdoors.com/ruger-sfar",
@@ -257,7 +256,7 @@ describe("owner add-on recheck", () => {
     resetAddonChecksForTests();
   });
 
-  it.skipIf(!PRIVATE_FIXTURES)("classifies pasted NRA rules without fetching the PDF", () => {
+  it("classifies pasted NRA rules without fetching the PDF", () => {
     const wrapper = `<html><head><title>OfficialRules</title></head><body><embed type="application/pdf" src="https://trucksweepstakes.nra.org/OfficialRules?fs=True"></body></html>`;
     const row = classifyAttachedRules(
       "https://trucksweepstakes.nra.org/OfficialRules?fs=True",
@@ -272,7 +271,7 @@ describe("owner add-on recheck", () => {
     expect(row.listingGroup).not.toBe("verified");
   });
 
-  it.skipIf(!PRIVATE_FIXTURES)("labels a Dream Giveaway draw as a donation drawing and folds its terms", () => {
+  it("labels a Dream Giveaway draw as a donation drawing and folds its terms", () => {
     const entryHtml = fixture("dream-215-entry.html");
     const rulesHtml = fixture("dream-215-rules.html");
     const facts = extractRulesFacts(rulesHtml.replace(/<[^>]+>/g, " "));
@@ -360,8 +359,8 @@ describe("OVRLND paid listing with a free mail-in method", () => {
     expect(formatAddonEnd("2026-12-03")).toBe("Ends Dec 3, 2026");
     const popup = readFileSync("extension/popup.js", "utf8");
     const manifest = readFileSync("extension/manifest.json", "utf8");
-    expect(popup).toContain('const ADDON_VERSION = "0.2.2"');
-    expect(manifest).toContain('"version": "0.2.2"');
+    expect(popup).toContain('const ADDON_VERSION = "0.2.3"');
+    expect(manifest).toContain('"version": "0.2.3"');
     expect(popup.indexOf("endDateLine")).toBeLessThan(popup.indexOf('link.textContent = "Open rules"'));
     const sample = {
       id: "ovrlnd",

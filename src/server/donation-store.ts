@@ -54,6 +54,7 @@ interface Ledger {
   month: string;
   monthSpendUsd: number;
   monthCoveredUsd: number;
+  coveredDays?: Record<string, number>;
 }
 
 interface ClaimIndex {
@@ -353,6 +354,10 @@ export async function noteSearchSpend(now: Date, source: SearchFunding): Promise
     ledger.monthSpendUsd = Math.round((ledger.monthSpendUsd + cost) * 10000) / 10000;
     if (source === "bonus" || source === "pool") {
       ledger.monthCoveredUsd = Math.round((ledger.monthCoveredUsd + cost) * 10000) / 10000;
+      const day = capDay(now);
+      const covered = ledger.coveredDays ?? {};
+      covered[day] = (covered[day] ?? 0) + 1;
+      ledger.coveredDays = covered;
     }
     await writeRaw(LEDGER_KEY, JSON.stringify(ledger));
   });
@@ -365,6 +370,38 @@ export interface PublicMeter {
   claimCode: string;
   donationUrl: string;
   poolSearches: number;
+}
+
+export async function coveredSearchesOn(day: string): Promise<number> {
+  const ledger = parseLedger(await readRaw(LEDGER_KEY));
+  return ledger.coveredDays?.[day] ?? 0;
+}
+
+/** Adds earned bonus searches. Donor bonus spending is not capped per day. */
+export async function grantEarnedSearches(userId: string, count: number, now = new Date()): Promise<void> {
+  if (count < 1) return;
+  await withLock(async () => {
+    const bonus = await readBonus(userId);
+    addGrant(bonus, count, now);
+    await writeBonus(userId, bonus);
+  });
+}
+
+export async function revokeEarnedSearches(userId: string, count: number, now = new Date()): Promise<void> {
+  if (count < 1) return;
+  await withLock(async () => {
+    const bonus = await readBonus(userId);
+    let left = count;
+    const grants = liveGrants(bonus.grants, now);
+    for (const grant of grants) {
+      if (left < 1) break;
+      const take = Math.min(grant.remaining, left);
+      grant.remaining -= take;
+      left -= take;
+    }
+    bonus.grants = grants.filter((grant) => grant.remaining > 0);
+    await writeBonus(userId, bonus);
+  });
 }
 
 /** Bonus still available, and pool draws this browser can still take today. Does not spend them. */

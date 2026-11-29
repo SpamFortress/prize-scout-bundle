@@ -108,6 +108,6 @@ describe("pairing token rotation", () => {
     const popup = readFileSync(path.join(process.cwd(), "extension/popup.js"), "utf8");
     const manifest = readFileSync(path.join(process.cwd(), "extension/manifest.json"), "utf8");
     expect(popup).toContain("body.message");
-    expect(manifest).toContain('"version": "0.2.2"');
+    expect(manifest).toContain('"version": "0.2.3"');
   });
 });
