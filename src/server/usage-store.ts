@@ -286,6 +286,7 @@ export interface SearchAllowance {
   bonus: number;
   poolLeft: number;
   text: string;
+  tip: string;
   out: boolean;
   donationUrl: string | null;
 }
@@ -298,7 +299,7 @@ export async function searchAllowance(userId: string, now = new Date()): Promise
   const freeLeft = Math.max(0, dailyCap() - used);
   const extra = await extraSearchRoom(userId, day, now);
   const view = allowanceText(freeLeft, extra.bonus, extra.poolLeft);
-  return { freeLeft, bonus: extra.bonus, poolLeft: extra.poolLeft, text: view.text, out: view.out, donationUrl: donationUrl() || null };
+  return { freeLeft, bonus: extra.bonus, poolLeft: extra.poolLeft, text: view.text, tip: view.tip, out: view.out, donationUrl: donationUrl() || null };
 }
 
 export function anonIdFromCookie(header: string | null): { id: string; fresh: boolean } {

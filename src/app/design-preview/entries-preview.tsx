@@ -156,7 +156,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const [allowance, setAllowance] = useState<{ text: string; out: boolean; donationUrl: string | null } | null>(null);
+  const [allowance, setAllowance] = useState<AllowanceView | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [searchPaused, setSearchPaused] = useState(false);
@@ -271,14 +271,14 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
       cancelled = true;
     };
   }, [scope]);
-  async function collectSearch(queries: string[], offset: number): Promise<{ rows: EntrySample[]; paused: boolean; nextOffset: number | null; pauseLine: string; donationUrl: string; error: string; allowance: { text: string; out: boolean; donationUrl: string | null } | null }> {
+  async function collectSearch(queries: string[], offset: number): Promise<{ rows: EntrySample[]; paused: boolean; nextOffset: number | null; pauseLine: string; donationUrl: string; error: string; allowance: AllowanceView | null }> {
     const next: EntrySample[] = [];
     let paused = false;
     let more: number | null = null;
     let line = PAUSE_LINE;
     let donation = "";
     let error = "";
-    let allowance: { text: string; out: boolean; donationUrl: string | null } | null = null;
+    let allowance: AllowanceView | null = null;
     for (const query of queries) {
       try {
         const response = await fetch("/api/search", {
@@ -286,10 +286,9 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ query, offset }),
         });
-        const body = (await response.json()) as { listings?: VerifiedPracticeRow[]; paused?: boolean; nextOffset?: number | null; pauseLine?: string; donationUrl?: string | null; message?: string; allowance?: { text?: string; out?: boolean; donationUrl?: string | null } };
-        if (body.allowance && typeof body.allowance.text === "string") {
-          allowance = { text: body.allowance.text, out: body.allowance.out === true, donationUrl: body.allowance.donationUrl ?? null };
-        }
+        const body = (await response.json()) as { listings?: VerifiedPracticeRow[]; paused?: boolean; nextOffset?: number | null; pauseLine?: string; donationUrl?: string | null; message?: string; allowance?: { text?: string; tip?: string; out?: boolean; donationUrl?: string | null } };
+        const nextAllowance = readAllowance(body.allowance);
+        if (nextAllowance) allowance = nextAllowance;
         if (!response.ok && !body.paused) {
           error = body.message || SEARCH_FAILED;
           continue;
@@ -333,7 +332,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     let cancelled = false;
     fetch("/api/donations")
       .then((response) => response.json())
-      .then((body: { ok?: boolean; coveredUsd?: number; budgetUsd?: number; bonus?: number; claimCode?: string; donationUrl?: string | null; allowance?: { text?: string; out?: boolean; donationUrl?: string | null } }) => {
+      .then((body: { ok?: boolean; coveredUsd?: number; budgetUsd?: number; bonus?: number; claimCode?: string; donationUrl?: string | null; allowance?: { text?: string; tip?: string; out?: boolean; donationUrl?: string | null } }) => {
         if (cancelled || !body.ok) return;
         setMeter({
           coveredUsd: body.coveredUsd ?? 0,
@@ -342,9 +341,8 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           claimCode: body.claimCode ?? "",
           donationUrl: body.donationUrl ?? null,
         });
-        if (body.allowance && typeof body.allowance.text === "string") {
-          setAllowance({ text: body.allowance.text, out: body.allowance.out === true, donationUrl: body.allowance.donationUrl ?? body.donationUrl ?? null });
-        }
+        const nextAllowance = readAllowance(body.allowance, body.donationUrl);
+        if (nextAllowance) setAllowance(nextAllowance);
       })
       .catch(() => undefined);
     return () => {
@@ -381,7 +379,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
       let donation = "";
       let more: number | null = null;
       let error = "";
-      let nextAllowance: { text: string; out: boolean; donationUrl: string | null } | null = null;
+      let nextAllowance: AllowanceView | null = null;
       for (const group of missing) {
         const collected = await collectSearch([group.query], 0);
         if (cancelled) return;
@@ -1260,17 +1258,64 @@ function SearchResultLists({
   );
 }
 
-function SearchAllowanceMark({ allowance }: { allowance: { text: string; out: boolean; donationUrl: string | null } | null }) {
+type AllowanceView = { text: string; tip: string; out: boolean; donationUrl: string | null };
+
+function readAllowance(body: { text?: string; tip?: string; out?: boolean; donationUrl?: string | null } | undefined, fallbackUrl?: string | null): AllowanceView | null {
+  if (!body || typeof body.text !== "string") return null;
+  return { text: body.text, tip: typeof body.tip === "string" ? body.tip : "", out: body.out === true, donationUrl: body.donationUrl ?? fallbackUrl ?? null };
+}
+
+function SearchAllowanceMark({ allowance }: { allowance: AllowanceView | null }) {
+  const describedBy = useId();
+  const pointer = useRef("mouse");
+  const [open, setOpen] = useState(false);
   if (!allowance) return null;
-  return (
-    <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-[#70757a]" aria-live="polite" data-search-allowance="yes">
-      {allowance.out ? (
+  if (allowance.out) {
+    return (
+      <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-[#70757a]" aria-live="polite" data-search-allowance="yes">
         <a className="pointer-events-auto text-[#1a0dab] underline" href={allowance.donationUrl || "#donation-meter"}>
           {allowance.text}
         </a>
-      ) : (
-        allowance.text
-      )}
+      </span>
+    );
+  }
+  const shown = open && allowance.tip.length > 0;
+  return (
+    <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center" data-search-allowance="yes">
+      <span
+        className="pointer-events-auto relative flex h-full items-center"
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") setOpen(true);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") setOpen(false);
+        }}
+      >
+        <button
+          type="button"
+          className="bg-transparent p-0 text-xs font-normal text-[#70757a]"
+          aria-live="polite"
+          aria-describedby={shown ? describedBy : undefined}
+          onPointerDown={(event) => {
+            pointer.current = event.pointerType;
+          }}
+          onFocus={() => {
+            if (pointer.current === "mouse") setOpen(true);
+          }}
+          onBlur={() => setOpen(false)}
+          onClick={() => {
+            if (pointer.current === "mouse") return;
+            setOpen((current) => !current);
+          }}
+        >
+          {allowance.text}
+        </button>
+        {shown ? (
+          <span id={describedBy} role="tooltip" data-allowance-tooltip="yes" className="absolute bottom-full right-0 z-20 mb-2 whitespace-nowrap rounded-md border border-[#dadce0] bg-white px-2 py-1 text-left text-xs text-[#3c4043] shadow-sm">
+            {allowance.tip}
+          </span>
+        ) : null}
+      </span>
     </span>
   );
 }
