@@ -122,11 +122,8 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   const profileState = profile.state;
   const router = useRouter();
   const frontPrepared = useRef(false);
-  const [localPinned, setLocalPinned] = useState<string[]>(["chair"]);
   const [localFreeUsed, setLocalFreeUsed] = useState<string[]>([]);
   const [localMethod, setLocalMethod] = useState<MethodFilter>("all");
-  const pinned = scope && practice ? practice.entriesPinned : localPinned;
-  const setPinned = scope && practice ? practice.setEntriesPinned : setLocalPinned;
   const tab = scope && practice ? practice.tabFilters[scope] : null;
   const method = tab ? tab.method : practice ? practice.entriesMethod : localMethod;
   const setMethod = (next: MethodFilter) => {
@@ -185,8 +182,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     const visible = tab && scope && practice
     ? filterPracticeRows(catalog, { scope, savedIds: catalog.map((item) => item.id), query: tab.query, sources: tab.sources, method: tab.method, frequency: tab.frequency, order: tab.order, region: tab.region })
     : catalog.filter((item) => matchesEntryMethod(item, method) && (scope !== "entries" || item.tracked !== false));
-  const pinnedRows = visible.filter((item) => pinned.includes(item.id));
-  const otherRows = visible.filter((item) => !pinned.includes(item.id));
+  const otherRows = visible;
   const open = catalog.find((item) => item.id === openId) ?? null;
   const mail = catalog.find((item) => item.id === mailId) ?? null;
 
@@ -197,15 +193,6 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     }, 0);
     return () => window.clearTimeout(timer);
   }, [openId, affordFocus]);
-
-  function togglePin(id: string) {
-    const row = catalog.find((item) => item.id === id);
-    if (scope && row) {
-      toggleSave(row);
-      return;
-    }
-    setPinned((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
-  }
 
   function paidManual() {
     setNotice("Practice only. Paid filling, checkout, and purchase did not run. The entry count was not changed.");
@@ -623,20 +610,15 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           {catalog.length === 0 ? (
             <p className="mt-6 text-sm text-[#3c4043]" data-empty-tab="yes">
               {scope === "saved"
-                ? "No saved contests. Use the star or the Saved checkbox on a search result. Saving is not an entry."
+                ? "No saved contests. Use the Saved checkbox on a search result. Saving is not an entry."
                 : "No entries yet. Use Enter, then confirm that you pressed Submit on the sponsor page. Prize Scout does not submit for you."}
             </p>
           ) : (
             <SearchResultLists
               items={verifiedOnly ? visible.filter((item) => item.listingGroup === "verified") : visible}
               stateChoice={stateChoice}
-              pinned={savedRows.map((item) => item.id)}
               saveChecked={(id) => savedRows.some((item) => item.id === id)}
               onSave={(id) => {
-                const row = catalog.find((item) => item.id === id);
-                if (row) toggleSave(row);
-              }}
-              onPin={(id) => {
                 const row = catalog.find((item) => item.id === id);
                 if (row) toggleSave(row);
               }}
@@ -694,13 +676,11 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
             <SearchResultLists
               items={homeShown}
               stateChoice={stateChoice}
-              pinned={pinned}
-              saveChecked={(id) => Boolean(practice?.checked.includes(id))}
+              saveChecked={(id) => Boolean(practice?.savedRows.some((row) => row.id === id))}
               onSave={(id) => {
                 const row = homeShown.find((item) => item.id === id);
                 if (row) toggleSave(row);
               }}
-              onPin={togglePin}
               onOpen={(id) => openDetails(id)}
               onTaxes={(id) => openDetails(id, true)}
               onEnter={handleEnter}
@@ -747,21 +727,6 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
         </div>
       ) : null}
 
-      {homeResults || scope === "saved" || scope === "entries" ? null : pinnedRows.length > 0 ? (
-        <section className="mt-6" aria-labelledby="pinned-heading" data-entries-section="pinned">
-          <h2 id="pinned-heading" className="text-xl font-normal text-[#202124]">
-            Pinned
-          </h2>
-          <ul className="mt-2">
-            {pinnedRows.map((item) => (
-              <li key={item.id}>
-                <EntrySampleRow item={item} stateChoice={stateChoice} pinned shared={Boolean(scope)} showPin={scope !== "home"} showCount={scope !== "home" && scope !== "saved"} showCalendar={false} saveChecked={false} onPin={() => togglePin(item.id)} onOpen={() => openDetails(item.id)} onTaxes={() => openDetails(item.id, true)} onEnter={() => handleEnter(item)} onPaid={paidManual} onCompare={() => setCompareOpen(true)} onMail={() => setMailId(item.id)} onZoom={() => setSlide(0)} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       {homeResults || scope === "saved" || scope === "entries" ? null : otherRows.length > 0 ? (
         <section className="mt-8" aria-labelledby="other-heading" data-entries-section="other">
           <h2 id="other-heading" className="text-xl font-normal text-[#202124]">
@@ -770,7 +735,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           <ul className="mt-2">
             {otherRows.map((item) => (
               <li key={item.id}>
-                <EntrySampleRow item={item} stateChoice={stateChoice} pinned={false} shared={Boolean(scope)} showPin={scope !== "home"} showCount={scope !== "home" && scope !== "saved"} showCalendar={false} saveChecked={false} onPin={() => togglePin(item.id)} onOpen={() => openDetails(item.id)} onTaxes={() => openDetails(item.id, true)} onEnter={() => handleEnter(item)} onPaid={paidManual} onCompare={() => setCompareOpen(true)} onMail={() => setMailId(item.id)} onZoom={() => setSlide(0)} />
+                <EntrySampleRow item={item} stateChoice={stateChoice} shared={Boolean(scope)} showCount={scope !== "home" && scope !== "saved"} showCalendar={false} onOpen={() => openDetails(item.id)} onTaxes={() => openDetails(item.id, true)} onEnter={() => handleEnter(item)} onPaid={paidManual} onCompare={() => setCompareOpen(true)} onMail={() => setMailId(item.id)} onZoom={() => setSlide(0)} />
               </li>
             ))}
           </ul>
@@ -1295,10 +1260,8 @@ function PracticeToolbar({
 function SearchResultLists({
   items,
   stateChoice,
-  pinned,
   saveChecked,
   onSave,
-  onPin,
   onOpen,
   onTaxes,
   onEnter,
@@ -1311,10 +1274,8 @@ function SearchResultLists({
 }: {
   items: EntrySample[];
   stateChoice: string;
-  pinned: readonly string[];
   saveChecked: (id: string) => boolean;
   onSave: (id: string) => void;
-  onPin: (id: string) => void;
   onOpen: (id: string) => void;
   onTaxes: (id: string) => void;
   onEnter: (item: EntrySample) => void;
@@ -1333,14 +1294,11 @@ function SearchResultLists({
     <EntrySampleRow
       item={item}
       stateChoice={stateChoice}
-      pinned={pinned.includes(item.id)}
       shared
-      showPin
       showCount={false}
       showCalendar={false}
       saveChecked={saveChecked(item.id)}
       onSave={() => onSave(item.id)}
-      onPin={() => onPin(item.id)}
       onOpen={() => onOpen(item.id)}
       onTaxes={() => onTaxes(item.id)}
       onEnter={() => onEnter(item)}
@@ -1492,13 +1450,10 @@ function ResultGroup({ title, rows, open, row }: { title: string; rows: EntrySam
 
 function EntrySampleRow({
   item,
-  pinned,
   shared = false,
-  showPin = true,
   showCount = true,
   saveChecked = false,
   onSave,
-  onPin,
   onOpen,
   onTaxes,
   onEnter,
@@ -1510,15 +1465,12 @@ function EntrySampleRow({
   showCalendar = false,
 }: {
   item: EntrySample;
-  pinned: boolean;
   shared?: boolean;
-  showPin?: boolean;
   showCount?: boolean;
   showCalendar?: boolean;
   saveChecked?: boolean;
   stateChoice: string;
   onSave?: () => void;
-  onPin: () => void;
   onOpen: () => void;
   onTaxes: () => void;
   onEnter: () => void;
@@ -1571,14 +1523,6 @@ function EntrySampleRow({
   return (
     <article data-entry-id={item.id} className={`grid grid-cols-[2.25rem_7.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-3 border-b border-[#ebebeb] py-4 ${ROW_GRID}`}>
       <div className="flex h-[120px] flex-col items-center justify-center gap-2">
-        {showPin ? (
-          <Hint text="Saves this contest on the Saved tab. Click again to remove it.">
-            <button type="button" className="flex size-9 items-center justify-center rounded-full border border-[#dadce0] text-lg text-[#174ea6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a73e8]" aria-pressed={pinned} onClick={onPin}>
-              <span aria-hidden="true">{pinned ? "★" : "☆"}</span>
-              <span className="sr-only">{item.liveVerified ? (pinned ? `Remove ${item.title} from Saved` : `Save ${item.title}`) : pinned ? `Unpin ${item.title}` : `Pin ${item.title}`}</span>
-            </button>
-          </Hint>
-        ) : null}
         {onSave ? (
           <Hint text="Saves this contest on the Saved tab. Uncheck to remove it.">
             <Checkbox checked={saveChecked} aria-label={`Save contest ${item.title}`} onCheckedChange={onSave} />
@@ -1972,11 +1916,9 @@ function CompareResults({ mode, budgetRaw }: { mode: CompareMode; budgetRaw: str
 }
 
 function OptionRow({ row }: { row: RankedOption }) {
-  const marked = row.mark === "winner" || row.mark === "tie";
   return (
     <li className="list-none">
       <p className="text-[#202124]">
-        {marked ? <span aria-hidden="true">★ </span> : null}
         {row.name}
       </p>
       {row.label ? <p>{row.label}</p> : null}

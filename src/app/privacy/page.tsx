@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { contactEmail, contactEmailIsPlaceholder } from "@/domain/contact";
 
+export const dynamic = "force-dynamic";
+
 export const metadata = {
   title: "Privacy · Prize Scout",
   description: "What Prize Scout stores, what it sends to Brave and Ko-fi, and how to delete it.",

@@ -32,7 +32,7 @@ describe("practice hover and front link", () => {
       await page.keyboard.press("Escape");
       await page.getByRole("heading", { name: "The prize", exact: true }).waitFor({ state: "hidden" });
       expect(await page.getByRole("button", { name: "Details", exact: true }).count()).toBe(0);
-      expect(await page.locator("[data-entry-id=chair]").getByRole("button", { name: /Pin|Unpin/ }).count()).toBe(1);
+      expect(await page.locator("[data-entry-id=chair]").getByRole("button", { name: /Pin|Unpin/ }).count()).toBe(0);
       expect(await page.getByRole("banner").getByRole("link", { name: "Prize Scout", exact: true }).count()).toBe(1);
 
       const gap = await whitespaceBeside(page, "chair");

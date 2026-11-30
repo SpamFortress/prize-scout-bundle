@@ -7,6 +7,8 @@ import { CHAT_URL, PREVIEW_URL } from "@/domain/types";
 import { publicMeter } from "@/server/donation-store";
 import { OWNER_BROWSER_ID } from "@/server/user-scope";
 
+export const dynamic = "force-dynamic";
+
 export default async function AboutPage() {
   const meter = await publicMeter(OWNER_BROWSER_ID);
   return (

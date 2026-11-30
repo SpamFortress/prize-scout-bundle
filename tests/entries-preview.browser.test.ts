@@ -12,8 +12,8 @@ describe("sample entries preview", () => {
       await page.goto(`${scout.origin}/design-preview`, { waitUntil: "networkidle" });
       await page.getByRole("button", { name: "Open sample Entries" }).click();
       await page.getByText("DESIGN PREVIEW — sample Entries.").waitFor();
-      const pinned = page.locator("[data-entries-section=pinned]");
-      await pinned.getByRole("button", { name: "Reading chair drawing — illustration only", exact: true }).waitFor();
+      await page.locator("[data-entry-id=chair]").getByRole("button", { name: "Reading chair drawing — illustration only", exact: true }).waitFor();
+      expect(await page.getByRole("button", { name: /Pin|Unpin/ }).count()).toBe(0);
       const chairCount = page.locator("[data-entry-count=chair]");
       const before = await chairCount.innerText();
       expect(before).toContain("2");
@@ -37,14 +37,6 @@ describe("sample entries preview", () => {
       for (const box of dates) {
         expect(Math.abs(box.right - dates[0].right)).toBeLessThanOrEqual(1);
       }
-      expect(await pinned.evaluate((node) => getComputedStyle(node).position)).toBe("static");
-
-      await page.getByRole("button", { name: "Unpin Reading chair drawing — illustration only", exact: true }).click();
-      expect(await page.locator("[data-entries-section=pinned]").count()).toBe(0);
-      await page.locator("[data-entries-section=other]").getByRole("button", { name: "Reading chair drawing — illustration only", exact: true }).waitFor();
-      await page.getByRole("button", { name: "Pin Oak table drawing — illustration only", exact: true }).click();
-      await pinned.getByRole("button", { name: "Oak table drawing — illustration only", exact: true }).waitFor();
-
       await page.locator("[data-entry-id=chair]").getByRole("button", { name: "Enter", exact: true }).click();
       const prefill = page.getByRole("dialog");
       await prefill.getByText("Filling out your entry…").waitFor();
@@ -142,9 +134,7 @@ describe("sample entries preview", () => {
       await method.getByRole("button", { name: "Paid", exact: true }).click();
       await page.locator("[data-entry-id=truck]").waitFor();
       expect(await page.locator("[data-entry-id=chair]").count()).toBe(0);
-      expect(await page.locator("[data-entries-section=pinned]").count()).toBe(0);
-      await page.getByRole("button", { name: "Pin Field truck drawing — illustration only", exact: true }).click();
-      await page.locator("[data-entries-section=pinned]").getByRole("button", { name: "Field truck drawing — illustration only", exact: true }).waitFor();
+      expect(await page.getByRole("button", { name: /Pin|Unpin/ }).count()).toBe(0);
       await method.getByRole("button", { name: "Free", exact: true }).click();
       expect(await page.locator("[data-entry-id=truck]").count()).toBe(0);
       expect(await page.locator("[data-entry-id=chair]").count()).toBe(1);

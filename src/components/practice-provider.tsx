@@ -45,8 +45,6 @@ interface PracticeValue {
   setOrder: (order: Order) => void;
   shown: number;
   setShown: (shown: number) => void;
-  entriesPinned: string[];
-  setEntriesPinned: (next: string[] | ((current: string[]) => string[])) => void;
   entriesMethod: MethodFilter;
   setEntriesMethod: (method: MethodFilter) => void;
   tabFilters: Record<PracticeScope, TabFilter>;
@@ -95,7 +93,6 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
   const [cost, setCost] = useState<Cost>("all");
   const [order, setOrder] = useState<Order>("newest");
   const [shown, setShown] = useState(RESULT_PAGE_SIZE);
-  const [entriesPinned, setEntriesPinned] = useState<string[]>([]);
   const [entriesMethod, setEntriesMethod] = useState<MethodFilter>("all");
   const [tabFilters, setTabFilters] = useState<Record<PracticeScope, TabFilter>>({
     home: EMPTY_FILTER(),
@@ -129,8 +126,6 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       setOrder,
       shown,
       setShown,
-      entriesPinned,
-      setEntriesPinned,
       entriesMethod,
       setEntriesMethod,
       tabFilters,
@@ -184,7 +179,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       setReceipts,
       confirmedEntryIds: [],
     }),
-    [checked, savedRows, enteredRows, note, sources, cost, order, shown, entriesPinned, entriesMethod, tabFilters, homeDraft, homeAtFront, homeGroups, homeSeq, freeUsedIds, enteredAt, entryLogs, preparedHandoffs, receipts],
+    [checked, savedRows, enteredRows, note, sources, cost, order, shown, entriesMethod, tabFilters, homeDraft, homeAtFront, homeGroups, homeSeq, freeUsedIds, enteredAt, entryLogs, preparedHandoffs, receipts],
   );
   return <PracticeContext.Provider value={value}>{children}</PracticeContext.Provider>;
 }

@@ -12,7 +12,7 @@ describe("practice clear controls and audit polish", () => {
       const header = page.getByRole("banner");
       const headerColor = await header.evaluate((node) => getComputedStyle(node).backgroundColor);
       expect(headerColor).toBe("rgb(255, 255, 255)");
-      await page.locator("[data-entries-section=pinned]").getByRole("button", { name: "Reading chair drawing — illustration only", exact: true }).waitFor();
+      await page.locator("[data-entry-id=chair]").getByRole("button", { name: "Reading chair drawing — illustration only", exact: true }).waitFor();
       expect(await page.getByRole("button", { name: "Unpin all", exact: true }).count()).toBe(0);
 
       await page.goto(`${scout.origin}/practice/saved`, { waitUntil: "networkidle" });

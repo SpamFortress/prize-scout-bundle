@@ -96,6 +96,7 @@ export function d1DocumentStore(db: D1Like): DocumentStore {
   };
 }
 
+/** Read on each request. A production start picks up data/ and PRIZE_SCOUT_DATA_DIR without a rebuild. */
 export function dataDirectory(): string {
   return process.env.PRIZE_SCOUT_DATA_DIR?.trim() || path.join(process.cwd(), "data");
 }
