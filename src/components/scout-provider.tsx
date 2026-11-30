@@ -30,8 +30,57 @@ import {
 } from "@/domain/selected";
 import type { Contest, RuleProof, Source } from "@/domain/types";
 
+export interface EntryIdentity {
+  firstName: string;
+  lastName: string;
+  email: string;
+  tagPerSponsor: boolean;
+  phone: string;
+  address1: string;
+  address2: string;
+  city: string;
+  state: string;
+  zip: string;
+  country: string;
+  dob: string;
+  ageConfirm: boolean;
+  gender: string;
+  x: string;
+  instagram: string;
+  facebook: string;
+  tiktok: string;
+  youtube: string;
+  ffl: string;
+}
+
+const EMPTY_IDENTITY: EntryIdentity = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  tagPerSponsor: true,
+  phone: "",
+  address1: "",
+  address2: "",
+  city: "",
+  state: "",
+  zip: "",
+  country: "",
+  dob: "",
+  ageConfirm: false,
+  gender: "",
+  x: "",
+  instagram: "",
+  facebook: "",
+  tiktok: "",
+  youtube: "",
+  ffl: "",
+};
+
 interface ScoutValue {
   profile: SessionProfile;
+  entryIdentity: EntryIdentity;
+  setEntryIdentity: (patch: Partial<EntryIdentity>) => void;
+  clearEntryIdentity: () => void;
   contests: Contest[];
   proofs: RuleProof[];
   saved: SavedSearch[];
@@ -59,6 +108,7 @@ const ScoutContext = createContext<ScoutValue | null>(null);
 
 export function ScoutProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<SessionProfile>(defaultProfile);
+  const [entryIdentity, setIdentity] = useState<EntryIdentity>(EMPTY_IDENTITY);
   const [contests, setContests] = useState<Contest[]>([]);
   const [proofs, setProofs] = useState<RuleProof[]>([]);
   const [saved, setSaved] = useState<SavedSearch[]>([]);
@@ -81,6 +131,9 @@ export function ScoutProvider({ children }: { children: React.ReactNode }) {
 
     return {
       profile,
+      entryIdentity,
+      setEntryIdentity: (patch) => setIdentity((current) => ({ ...current, ...patch })),
+      clearEntryIdentity: () => setIdentity(EMPTY_IDENTITY),
       contests,
       proofs,
       saved,
@@ -184,7 +237,7 @@ export function ScoutProvider({ children }: { children: React.ReactNode }) {
       },
       removeEntry: (id) => setEntries((current) => current.filter((entry) => entry.id !== id)),
     };
-  }, [contests, entries, fortress, notice, preparations, profile, proofs, saved, savedContests]);
+  }, [contests, entries, entryIdentity, fortress, notice, preparations, profile, proofs, saved, savedContests]);
 
   return <ScoutContext.Provider value={value}>{children}</ScoutContext.Provider>;
 }

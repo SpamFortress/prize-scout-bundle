@@ -26,6 +26,8 @@ const CHECK_FACT_LABEL = {
 
 const CHECK_FACT_ORDER = ["endDate", "freeEntry", "eligibility", "entryMethod"] as const;
 
+export const COST_CHECK_HOWTO = "Open the official page, click the Prize Scout extension, choose Check this tab, and confirm the entry cost (Free or Paid).";
+
 /** Labels for facts this row already recorded as unconfirmed. Unknown codes are ignored. */
 export function checkFactLabels(facts: readonly string[] | undefined): string[] {
   if (!facts || facts.length === 0) return [];

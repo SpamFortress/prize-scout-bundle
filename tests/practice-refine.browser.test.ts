@@ -23,7 +23,7 @@ describe("practice hover and front link", () => {
     const browser = await chromium.launch({ channel: "chrome", headless: true });
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 640 } });
-      await page.goto(`${scout.origin}/practice/entries`, { waitUntil: "networkidle" });
+      await page.goto(`${scout.origin}/sample/entries`, { waitUntil: "networkidle" });
       const title = page.locator("[data-entry-id=chair] [data-hover-target=title]");
       await title.scrollIntoViewIfNeeded();
       await title.hover();
@@ -99,23 +99,12 @@ describe("practice hover and front link", () => {
       await page.getByText("Search is paused right now").waitFor();
 
       await page.getByRole("link", { name: "Saved", exact: true }).click();
-      await page.getByPlaceholder("Search saved giveaways…").waitFor();
-      expect(await page.getByText("Search saved giveaways", { exact: true }).count()).toBe(0);
-      expect(await page.locator("[data-entry-count]").count()).toBe(0);
-      expect(await page.getByRole("button", { name: /Pin|Unpin/ }).count()).toBeGreaterThan(0);
-      await page.getByPlaceholder("Search saved giveaways…").fill("truck");
+      await page.locator("[data-empty-tab]").waitFor();
       expect(await page.locator("[data-entry-id=demo-illustration-1]").count()).toBe(0);
-      await page.getByPlaceholder("Search saved giveaways…").fill("furniture");
-      await page.locator("[data-entry-id=demo-illustration-1]").waitFor();
 
       await page.getByRole("link", { name: "Entries", exact: true }).click();
-      await page.getByPlaceholder("Search your entries…").waitFor();
-      expect(await page.getByText("Search your entries", { exact: true }).count()).toBe(0);
-      await page.locator("[data-entry-count=truck]").waitFor();
-      await page.getByPlaceholder("Search your entries…").fill("side table");
-      expect(await page.locator("[data-entry-id=demo-illustration-4]").count()).toBe(0);
-      await page.getByPlaceholder("Search your entries…").fill("truck");
-      await page.locator("[data-entry-id=truck]").waitFor();
+      await page.locator("[data-empty-tab]").waitFor();
+      expect(await page.locator("[data-entry-id=truck]").count()).toBe(0);
       expect(await page.locator("[data-entry-id=chair]").count()).toBe(0);
 
       await page.getByRole("link", { name: "Profile", exact: true }).click();
@@ -141,7 +130,7 @@ describe("practice hover and front link", () => {
     const browser = await chromium.launch({ channel: "chrome", headless: true });
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-      await page.goto(`${scout.origin}/practice/entries`, { waitUntil: "networkidle" });
+      await page.goto(`${scout.origin}/sample/entries`, { waitUntil: "networkidle" });
       await page.getByRole("button", { name: "Enlarge illustration for Reading chair drawing — illustration only" }).click();
       const viewer = page.getByRole("dialog", { name: "Illustration viewer" });
       await viewer.waitFor();

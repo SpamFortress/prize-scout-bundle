@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
-export function DeleteMyData() {
+export function DeleteMyData({ onDeleted }: { onDeleted?: () => void }) {
   const [open, setOpen] = useState(false);
   const [owner, setOwner] = useState(false);
   const [typed, setTyped] = useState("");
@@ -45,6 +45,7 @@ export function DeleteMyData() {
         return;
       }
       setMessage("Deleted. The browser cookie was cleared. Remaining bonus searches are gone.");
+      onDeleted?.();
       setOpen(false);
     } catch {
       setMessage("Deletion did not finish.");

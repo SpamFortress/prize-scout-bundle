@@ -98,7 +98,7 @@ describe("sample entries preview", () => {
       await page.getByRole("button", { name: "Close details" }).click();
       await tax.waitFor({ state: "hidden" });
 
-      await page.getByRole("button", { name: "Compare", exact: true }).click();
+      await page.getByRole("button", { name: "Compare", exact: true }).first().click();
       const compare = page.getByRole("dialog");
       expect(await compare.getByLabel("Budget").count()).toBe(0);
       await compare.getByRole("listitem").filter({ hasText: "Free daily example" }).getByText("Lowest cost", { exact: true }).waitFor();

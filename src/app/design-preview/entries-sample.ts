@@ -430,8 +430,9 @@ export function entryMethods(item: EntrySample): Array<"free" | "paid"> {
   return item.kind === "mixed" ? ["free", "paid"] : ["free"];
 }
 
-/** Free while Enter, tomorrow, or done is the current state. Paid only when the button is $ Paid. */
+/** Free while Enter, tomorrow, or done is the current state. Paid only when the button is $ Paid. An empty method list means the page did not state the cost. */
 export function currentEntrySide(item: EntrySample): "free" | "paid" | "unknown" {
+  if (item.methods && item.methods.length === 0 && !item.purchaseEntry) return "unknown";
   const action = entryAction(item);
   if (action === "unavailable") return "unknown";
   return action === "paid" ? "paid" : "free";
@@ -726,7 +727,8 @@ export function waitingCaption(item: EntrySample): string {
 /** One entry control. A recurring free entry waits for the next period. Only a one-time free entry can switch to $ Paid. */
 export function entryAction(item: EntrySample): EntryAction {
   const methods = entryMethods(item);
-  if (item.methods && methods.length === 0) return "unavailable";
+  if (item.purchaseEntry && !methods.includes("free")) return "paid";
+  if (item.methods && methods.length === 0) return "enter";
   const freeUsed = item.freeEntryUsed === true || item.kind === "daily-entered" || item.kind === "completed";
   if (methods.includes("free") && !freeUsed) return "enter";
   if (methods.includes("free") && isRecurringFree(item)) return "tomorrow";

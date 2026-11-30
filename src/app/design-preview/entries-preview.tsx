@@ -35,7 +35,7 @@ function calendarFromSample(item: EntrySample): CalendarContest {
   };
 }
 import { applyLiveFilters, LIVE_SOURCES, OPEN_LIVE_FILTERS, type LiveFilterState } from "@/domain/live-filters";
-import { checkFactLabels } from "@/config/results-view";
+import { checkFactLabels, COST_CHECK_HOWTO } from "@/config/results-view";
 import { bucketRows } from "@/config/results-view";
 import { PAUSE_LINE } from "@/domain/usage";
 import { DonationMeter } from "@/components/donation-meter";
@@ -50,7 +50,6 @@ import {
   compareExamples,
   ENTRY_SAMPLES,
   EXAMPLE_OPTIONS,
-  PRACTICE_ROWS,
   filterPracticeRows,
   matchesEntryMethod,
   enterCaption,
@@ -96,8 +95,8 @@ import { Label } from "@/components/ui/label";
 const HOVER_MS = 1000;
 const ROW_GRID = "sm:grid-cols-[2.25rem_7.5rem_minmax(0,1fr)_23.75rem_8.5rem]";
 
-function endLines(isoDate: string): string[] {
-  const column = formatObservedEnd(parseDueDate(isoDate), SAMPLE_AS_OF);
+function endLines(isoDate: string, live = false): string[] {
+  const column = formatObservedEnd(parseDueDate(isoDate), live ? new Date() : SAMPLE_AS_OF);
   return column.relativeLine ? [column.dateLine, column.relativeLine] : [column.dateLine];
 }
 
@@ -126,8 +125,8 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   const [localPinned, setLocalPinned] = useState<string[]>(["chair"]);
   const [localFreeUsed, setLocalFreeUsed] = useState<string[]>([]);
   const [localMethod, setLocalMethod] = useState<MethodFilter>("all");
-  const pinned = practice ? practice.entriesPinned : localPinned;
-  const setPinned = practice ? practice.setEntriesPinned : setLocalPinned;
+  const pinned = scope && practice ? practice.entriesPinned : localPinned;
+  const setPinned = scope && practice ? practice.setEntriesPinned : setLocalPinned;
   const tab = scope && practice ? practice.tabFilters[scope] : null;
   const method = tab ? tab.method : practice ? practice.entriesMethod : localMethod;
   const setMethod = (next: MethodFilter) => {
@@ -168,7 +167,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   const [addonChecks, setAddonChecks] = useState<Record<string, { checkedByYou?: boolean; listingGroup?: string; rulesNote?: string; addonVersion?: string; endIso?: string | null; openRulesUrl?: string | null }>>({});
 
   const freeUsedIds = practice?.freeUsedIds ?? localFreeUsed;
-  const samples = (scope ? PRACTICE_ROWS : ENTRY_SAMPLES).map((item) => presentEntry(item, freeUsedIds));
+  const samples = scope ? [] : ENTRY_SAMPLES.map((item) => presentEntry(item, freeUsedIds));
   const verifiedRows = scope === "home" ? liveRows.map((item) => {
     const next = presentEntry(item, freeUsedIds);
     return applyAddonOverlay(next, addonChecks[next.url]);
@@ -180,9 +179,11 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   );
   const homeShown = [...filteredLive.shown.filter((item) => matchesFrequency(item, tab?.frequency ?? "all"))].sort((a, b) => comparePracticeOrder(a, b, tab?.order ?? "newest"));
   const homeHidden = verifiedRows.length - homeShown.length;
-  const catalog = [...verifiedRows, ...samples];
-  const visible = tab && scope && practice
-    ? filterPracticeRows(catalog, { scope, savedIds: practice.checked, query: tab.query, sources: tab.sources, method: tab.method, frequency: tab.frequency, order: tab.order, region: tab.region })
+  const savedRows = (practice?.savedRows ?? []).map((item) => presentEntry(item, freeUsedIds));
+  const enteredRows = (practice?.enteredRows ?? []).map((item) => ({ ...presentEntry(item, freeUsedIds), tracked: true }));
+  const catalog = scope === "saved" ? savedRows : scope === "entries" ? enteredRows : scope === "home" ? verifiedRows : samples;
+    const visible = tab && scope && practice
+    ? filterPracticeRows(catalog, { scope, savedIds: catalog.map((item) => item.id), query: tab.query, sources: tab.sources, method: tab.method, frequency: tab.frequency, order: tab.order, region: tab.region })
     : catalog.filter((item) => matchesEntryMethod(item, method) && (scope !== "entries" || item.tracked !== false));
   const pinnedRows = visible.filter((item) => pinned.includes(item.id));
   const otherRows = visible.filter((item) => !pinned.includes(item.id));
@@ -198,8 +199,12 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   }, [openId, affordFocus]);
 
   function togglePin(id: string) {
+    const row = catalog.find((item) => item.id === id);
+    if (scope && row) {
+      toggleSave(row);
+      return;
+    }
     setPinned((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
-    setNotice("Sample pin updated in this practice only. Pinning is not an entry.");
   }
 
   function paidManual() {
@@ -215,7 +220,9 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           ? PAID_DONATION_NOTE
           : mode === "open_only"
             ? "This host does not allow automated access. The page was opened. Nothing was filled or submitted."
-            : "The official page was opened. Nothing was filled or submitted.",
+            : currentEntrySide(item) === "unknown"
+              ? "The official page was opened. Confirm there is no cost before you submit. Nothing was filled or submitted."
+              : "The official page was opened. Nothing was filled or submitted.",
       );
       return;
     }
@@ -223,11 +230,12 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     setPrefillTarget(item);
   }
 
-  function toggleSave(id: string) {
+  function toggleSave(item: EntrySample) {
     if (!practice) return;
-    const saved = practice.checked.includes(id);
-    practice.setChecked((current) => (saved ? current.filter((item) => item !== id) : [...current, id]));
-    setNotice(saved ? "Sample bookmark removed. It was not an entry." : "Sample bookmarked. Saving is not an entry.");
+    const saved = practice.savedRows.some((row) => row.id === item.id);
+    practice.setSavedRows((current) => (saved ? current.filter((row) => row.id !== item.id) : [item, ...current.filter((row) => row.id !== item.id)]));
+    practice.setChecked((current) => (saved ? current.filter((id) => id !== item.id) : current.includes(item.id) ? current : [...current, item.id]));
+    setNotice(saved ? "Removed from Saved. It was not an entry." : "Saved. It is on the Saved tab. Saving is not an entry.");
   }
 
   function openDetails(id: string, focusAfford = false) {
@@ -413,9 +421,12 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     if (!openId) return;
     if (!listedIds.split("\n").includes(openId)) setOpenId(null);
   }, [openId, listedIds]);
-  const entryBase = emailChoice === "dedicated" ? profile.dedicatedEmail || SAMPLE_PREFILL_CARD.email : aliasDraft.trim();
+  const entryBase = emailChoice === "dedicated" ? profile.dedicatedEmail || (scope ? "" : SAMPLE_PREFILL_CARD.email) : aliasDraft.trim();
   const entryEmail = taggedEmail(entryBase, prefillTarget?.title || "sponsor", plusRejected);
-  const bookmarklet = prefillBookmarklet({ ...SAMPLE_PREFILL_CARD, email: entryEmail.email });
+  const prefillCard = scope
+    ? { name: "", email: entryEmail.email, phone: "", address: "", city: "", state: profile.state || "", zip: "", dob: "" }
+    : { ...SAMPLE_PREFILL_CARD, email: entryEmail.email };
+  const bookmarklet = prefillBookmarklet(prefillCard);
   useEffect(() => {
     bookmarkletRef.current?.setAttribute("href", bookmarklet);
   }, [bookmarklet, prefillTarget]);
@@ -572,14 +583,76 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           {notice}
         </p>
       )}
-      {tab && scope && practice && !homeResults ? (
+      {tab && scope && practice && !homeResults && scope !== "saved" && scope !== "entries" ? (
         <PracticeToolbar
           tab={tab}
           onChange={(patch) => practice.setTabFilter(scope, patch)}
-          queryPlaceholder={scope === "saved" ? "Search saved giveaways…" : "Search your entries…"}
+          queryPlaceholder="Search sample entries…"
         />
       ) : null}
-      {homeResults ? null : <div className="mt-2"><MethodPills method={method} setMethod={setMethod} /></div>}
+      {homeResults || scope === "saved" || scope === "entries" ? null : <div className="mt-2"><MethodPills method={method} setMethod={setMethod} /></div>}
+
+      {(scope === "saved" || scope === "entries") && tab && practice ? (
+        <div className="mt-4">
+          <HomeSearchControls
+            sources={tab.sources}
+            onSources={(next) => practice.setTabFilter(scope, { sources: next })}
+            sort={tab.order}
+            onSort={(order) => practice.setTabFilter(scope, { order })}
+            show={{ freeOnly: liveFilters.freeOnly, eligibility: liveFilters.eligibility, instantWin: liveFilters.instantWin, mailIn: liveFilters.mailIn, verifiedOnly }}
+            onShow={(patch) => {
+              if (patch.verifiedOnly !== undefined) setVerifiedOnly(patch.verifiedOnly);
+              const rest = { ...patch };
+              delete rest.verifiedOnly;
+              if (Object.keys(rest).length > 0) setLiveFilters((current) => ({ ...current, ...rest }));
+            }}
+            entry={tab.frequency ?? "all"}
+            onEntry={(frequency) => practice.setTabFilter(scope, { frequency })}
+            queries={[]}
+            onRemove={() => undefined}
+            hidden={Math.max(0, catalog.length - visible.length)}
+            onClearFilters={() => {
+              setVerifiedOnly(false);
+              practice.setTabFilter(scope, { frequency: "all", sources: ["web", "x", "facebook", "instagram"], query: "" });
+              setLiveFilters(OPEN_LIVE_FILTERS);
+            }}
+          />
+          <p className="mt-4 text-sm text-[#3c4043]" data-result-count="yes">
+            {visible.length === catalog.length ? resultCount(catalog.length) : `${visible.length} of ${catalog.length} shown`}
+          </p>
+          {catalog.length === 0 ? (
+            <p className="mt-6 text-sm text-[#3c4043]" data-empty-tab="yes">
+              {scope === "saved"
+                ? "No saved contests. Use the star or the Saved checkbox on a search result. Saving is not an entry."
+                : "No entries yet. Use Enter, then confirm that you pressed Submit on the sponsor page. Prize Scout does not submit for you."}
+            </p>
+          ) : (
+            <SearchResultLists
+              items={verifiedOnly ? visible.filter((item) => item.listingGroup === "verified") : visible}
+              stateChoice={stateChoice}
+              pinned={savedRows.map((item) => item.id)}
+              saveChecked={(id) => savedRows.some((item) => item.id === id)}
+              onSave={(id) => {
+                const row = catalog.find((item) => item.id === id);
+                if (row) toggleSave(row);
+              }}
+              onPin={(id) => {
+                const row = catalog.find((item) => item.id === id);
+                if (row) toggleSave(row);
+              }}
+              onOpen={(id) => openDetails(id)}
+              onTaxes={(id) => openDetails(id, true)}
+              onEnter={handleEnter}
+              onPaid={paidManual}
+              onCompare={() => setCompareOpen(true)}
+              onMail={(id) => setMailId(id)}
+              onZoom={() => setSlide(0)}
+              sort={tab.order}
+              verifiedOnly={false}
+            />
+          )}
+        </div>
+      ) : null}
 
       {homeResults ? (
         <div className="mx-auto max-w-5xl px-4 pb-16">
@@ -612,13 +685,21 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               ) : null}
             </p>
           ) : null}
+          {!searching ? (
+            <p className="mt-4 text-sm text-[#3c4043]" data-result-count="yes">
+              {homeHidden > 0 ? `${homeShown.length} of ${verifiedRows.length} shown` : resultCount(verifiedRows.length)}
+            </p>
+          ) : null}
           {verifiedRows.length > 0 ? (
             <SearchResultLists
               items={homeShown}
               stateChoice={stateChoice}
               pinned={pinned}
               saveChecked={(id) => Boolean(practice?.checked.includes(id))}
-              onSave={(id) => toggleSave(id)}
+              onSave={(id) => {
+                const row = homeShown.find((item) => item.id === id);
+                if (row) toggleSave(row);
+              }}
               onPin={togglePin}
               onOpen={(id) => openDetails(id)}
               onTaxes={(id) => openDetails(id, true)}
@@ -666,7 +747,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
         </div>
       ) : null}
 
-      {homeResults ? null : pinnedRows.length > 0 ? (
+      {homeResults || scope === "saved" || scope === "entries" ? null : pinnedRows.length > 0 ? (
         <section className="mt-6" aria-labelledby="pinned-heading" data-entries-section="pinned">
           <h2 id="pinned-heading" className="text-xl font-normal text-[#202124]">
             Pinned
@@ -674,14 +755,14 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           <ul className="mt-2">
             {pinnedRows.map((item) => (
               <li key={item.id}>
-                <EntrySampleRow item={item} stateChoice={stateChoice} pinned shared={Boolean(scope)} showPin={scope !== "home"} showCount={scope !== "home" && scope !== "saved"} showCalendar={scope === "saved" || scope === "entries"} saveChecked={practice?.checked.includes(item.id)} onSave={scope && scope !== "entries" && practice ? () => toggleSave(item.id) : undefined} onPin={() => togglePin(item.id)} onOpen={() => openDetails(item.id)} onTaxes={() => openDetails(item.id, true)} onEnter={() => handleEnter(item)} onPaid={paidManual} onCompare={() => setCompareOpen(true)} onMail={() => setMailId(item.id)} onZoom={() => setSlide(0)} />
+                <EntrySampleRow item={item} stateChoice={stateChoice} pinned shared={Boolean(scope)} showPin={scope !== "home"} showCount={scope !== "home" && scope !== "saved"} showCalendar={false} saveChecked={false} onPin={() => togglePin(item.id)} onOpen={() => openDetails(item.id)} onTaxes={() => openDetails(item.id, true)} onEnter={() => handleEnter(item)} onPaid={paidManual} onCompare={() => setCompareOpen(true)} onMail={() => setMailId(item.id)} onZoom={() => setSlide(0)} />
               </li>
             ))}
           </ul>
         </section>
       ) : null}
 
-      {!homeResults && otherRows.length > 0 ? (
+      {homeResults || scope === "saved" || scope === "entries" ? null : otherRows.length > 0 ? (
         <section className="mt-8" aria-labelledby="other-heading" data-entries-section="other">
           <h2 id="other-heading" className="text-xl font-normal text-[#202124]">
             Other samples
@@ -689,13 +770,13 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           <ul className="mt-2">
             {otherRows.map((item) => (
               <li key={item.id}>
-                <EntrySampleRow item={item} stateChoice={stateChoice} pinned={false} shared={Boolean(scope)} showPin={scope !== "home"} showCount={scope !== "home" && scope !== "saved"} showCalendar={scope === "saved" || scope === "entries"} saveChecked={practice?.checked.includes(item.id)} onSave={scope && scope !== "entries" && practice ? () => toggleSave(item.id) : undefined} onPin={() => togglePin(item.id)} onOpen={() => openDetails(item.id)} onTaxes={() => openDetails(item.id, true)} onEnter={() => handleEnter(item)} onPaid={paidManual} onCompare={() => setCompareOpen(true)} onMail={() => setMailId(item.id)} onZoom={() => setSlide(0)} />
+                <EntrySampleRow item={item} stateChoice={stateChoice} pinned={false} shared={Boolean(scope)} showPin={scope !== "home"} showCount={scope !== "home" && scope !== "saved"} showCalendar={false} saveChecked={false} onPin={() => togglePin(item.id)} onOpen={() => openDetails(item.id)} onTaxes={() => openDetails(item.id, true)} onEnter={() => handleEnter(item)} onPaid={paidManual} onCompare={() => setCompareOpen(true)} onMail={() => setMailId(item.id)} onZoom={() => setSlide(0)} />
               </li>
             ))}
           </ul>
         </section>
       ) : null}
-      {!homeResults && visible.length === 0 ? <p className="mt-6 text-sm text-[#3c4043]">No sample entries match this method.</p> : null}
+      {!homeResults && scope !== "saved" && scope !== "entries" && visible.length === 0 ? <p className="mt-6 text-sm text-[#3c4043]">No sample entries match this method.</p> : null}
 
       {onBack ? (
         <Button type="button" variant="ghost" className="mt-8 text-[#1a73e8]" onClick={onBack}>
@@ -708,8 +789,21 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           {open ? (
             <>
               <DialogTitle className="pr-8 text-xl font-normal text-[#1a0dab]">{open.title}</DialogTitle>
-              <DialogDescription className="text-xs leading-5 text-[#70757a]">Illustration only. Not a discovered contest and not a genuine entry.</DialogDescription>
-              <IllustrationGallery onOpen={setSlide} />
+              {open.liveVerified ? (
+                <DialogDescription className="text-xs leading-5 text-[#70757a]">Facts read from this contest. Missing facts stay not stated. Nothing here is a sample.</DialogDescription>
+              ) : (
+                <DialogDescription className="text-xs leading-5 text-[#70757a]">Illustration only. Not a discovered contest and not a genuine entry.</DialogDescription>
+              )}
+              {open.liveVerified ? (
+                open.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={open.imageUrl} alt="" className="max-h-64 w-full rounded-md object-contain" data-detail-image="yes" />
+                ) : (
+                  <p className="rounded-md bg-[#f1f3f4] px-3 py-6 text-center text-sm text-[#70757a]" data-detail-image="empty">No image from this page.</p>
+                )
+              ) : (
+                <IllustrationGallery onOpen={setSlide} />
+              )}
               <section>
                 <h3 className="text-base font-medium text-[#202124]">The prize</h3>
                 <p className="mt-1 text-sm leading-6">{open.prize}</p>
@@ -740,18 +834,24 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
                 </ul>
               </details>
               <p className="text-sm">
-                Official sample page:{" "}
+                {open.liveVerified ? "Official page: " : "Official sample page: "}
                 <a href={open.url} className="text-[#1a0dab] underline decoration-[#1a0dab] underline-offset-2" target="_blank" rel="noreferrer">
                   {open.url}
                 </a>
               </p>
-              <p className="text-xs leading-5 text-[#70757a]">Last checked 01/10/2027. This preview cannot verify that date. No page was checked.</p>
-              <p className="text-xs leading-5 text-[#70757a]">A receipt for your own records is not stored here. A later Profile note could hold one. Nothing is sent on.</p>
+              {open.rulesUrl ? (
+                <p className="text-sm">
+                  Rules:{" "}
+                  <a href={open.rulesUrl} className="text-[#1a0dab] underline" target="_blank" rel="noreferrer">{open.rulesUrl}</a>
+                </p>
+              ) : open.liveVerified ? <p className="text-sm">Rules link: Not stated</p> : null}
+              {open.liveVerified ? <p className="text-sm">End date: {open.end || "Not stated"}</p> : <p className="text-xs leading-5 text-[#70757a]">Last checked 01/10/2027. This preview cannot verify that date. No page was checked.</p>}
+              {open.liveVerified ? null : <p className="text-xs leading-5 text-[#70757a]">A receipt for your own records is not stored here. A later Profile note could hold one. Nothing is sent on.</p>}
               <div className="flex flex-wrap gap-2 sm:hidden">
                 {scope || open.kind === "mixed" ? <OutlineButton onClick={() => { setOpenId(null); setCompareOpen(true); }}>Compare</OutlineButton> : null}
                 {open.mailIn || open.kind === "mixed" ? <OutlineButton onClick={() => { setOpenId(null); setMailId(open.id); }}>Mail-in</OutlineButton> : null}
               </div>
-              <AffordPanel item={open} stateChoice={stateChoice} onState={setStateChoice} />
+              {open.liveVerified ? <LiveAfford item={open} /> : <AffordPanel item={open} stateChoice={stateChoice} onState={setStateChoice} />}
               <Button type="button" variant="outline" className="w-fit rounded-full" onClick={() => setOpenId(null)}>
                 Close details
               </Button>
@@ -764,11 +864,13 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
 
       <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl" style={{ backgroundColor: "#ffffff", color: "#202124", opacity: 1, animation: "none" }}>
-          <DialogTitle className="pr-8 text-xl font-normal">Compare example options</DialogTitle>
+          <DialogTitle className="pr-8 text-xl font-normal">{scope ? "Compare" : "Compare example options"}</DialogTitle>
           <DialogDescription className="text-sm leading-6 text-[#3c4043]">
-            A real comparison runs only when you ask. These are example options with a stated quantity and price, not entries you already own. This preview does not scan a site, check continuously, or estimate odds of winning.
+            {scope
+              ? "Facts extracted for the contests you saved. A missing fact says not stated. This does not estimate odds that the page did not state."
+              : "A real comparison runs only when you ask. These are example options with a stated quantity and price, not entries you already own. This preview does not scan a site, check continuously, or estimate odds of winning."}
           </DialogDescription>
-          <div role="group" aria-label="Compare mode" className="flex flex-wrap gap-2">
+          {scope ? null : <div role="group" aria-label="Compare mode" className="flex flex-wrap gap-2">
             {(
               [
                 ["lowest", "Lowest cost"],
@@ -780,8 +882,8 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
                 {label}
               </button>
             ))}
-          </div>
-          {compareMode === "budget" ? (
+          </div>}
+          {!scope && compareMode === "budget" ? (
             <>
               <label className="block text-sm text-[#202124]">
                 Budget
@@ -792,7 +894,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               </p>
             </>
           ) : null}
-          <CompareResults mode={compareMode} budgetRaw={budgetRaw} />
+          {scope ? <RealCompare rows={savedRows.length > 0 ? savedRows : catalog} /> : <CompareResults mode={compareMode} budgetRaw={budgetRaw} />}
           <Button type="button" variant="outline" className="w-fit rounded-full" onClick={() => setCompareOpen(false)}>
             Close compare
           </Button>
@@ -833,13 +935,13 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
             type="button"
             className="text-sm text-[#174ea6] underline"
             onClick={() => {
-              void navigator.clipboard?.writeText(prefillClipboard({ ...SAMPLE_PREFILL_CARD, email: entryEmail.email }));
+              void navigator.clipboard?.writeText(prefillClipboard(prefillCard));
               setNotice("Entry fields copied. Nothing was submitted.");
             }}
           >
             Copy fields
           </button>
-          <pre className="overflow-x-auto rounded-md bg-[#f8f9fa] p-3 text-xs">{prefillClipboard({ ...SAMPLE_PREFILL_CARD, email: entryEmail.email })}</pre>
+          <pre className="overflow-x-auto rounded-md bg-[#f8f9fa] p-3 text-xs">{prefillClipboard(prefillCard)}</pre>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -859,7 +961,10 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
                 });
                 if (saved.ok) {
                   const handoff = prepareContestHandoff(saved.record, new Date(), prefillTarget.winnerNotice?.days ?? ASSUMED_NOTICE_DAYS);
-                  if (practice) practice.rememberEntry(saved.record, handoff);
+                  if (practice) {
+                  practice.rememberEntry(saved.record, handoff);
+                  practice.setEnteredRows((current) => (current.some((row) => row.id === prefillTarget.id) ? current : [{ ...prefillTarget, tracked: true }, ...current]));
+                }
                   else {
                     setLocalLogs((current) => [...current, saved.record]);
                     if (handoff) setLocalHandoffs((current) => [...current, handoff]);
@@ -881,7 +986,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
       </Dialog>
       <Dialog open={confirmRemove} onOpenChange={setConfirmRemove}>
         <DialogContent className="sm:max-w-md" style={{ backgroundColor: "#ffffff", color: "#202124", opacity: 1, animation: "none" }}>
-          <DialogTitle className="pr-8 text-xl font-normal">Remove all saved samples?</DialogTitle>
+          <DialogTitle className="pr-8 text-xl font-normal">Remove all saved contests?</DialogTitle>
           <DialogDescription className="text-sm leading-6 text-[#3c4043]">
             This clears Saved in this practice. It does not delete a contest from a sponsor.
           </DialogDescription>
@@ -891,7 +996,8 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               className="rounded-full"
               onClick={() => {
                 practice?.setChecked([]);
-                setNotice("Saved samples cleared in this practice. Nothing was deleted from a sponsor.");
+                practice?.setSavedRows([]);
+                setNotice("Saved contests cleared. Nothing was deleted from a sponsor.");
                 setConfirmRemove(false);
               }}
             >
@@ -912,19 +1018,19 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               <DialogDescription className="text-sm leading-6 text-[#3c4043]">
                 Not every giveaway offers mail-in. {mail.liveVerified ? "The address below was read from the fetched rules." : "This sample has no official mailing address. A card is not filled with a made-up address."}
               </DialogDescription>
-              <p className="text-sm leading-6">This preview does not print a filled card, connect, or prepare an entry.</p>
+              <p className="text-sm leading-6">{mail.liveVerified ? "Prize Scout does not print or mail this card." : "This preview does not print a filled card, connect, or prepare an entry."}</p>
               <MailInPrintCard
                 addressLines={mail.mailCard?.addressLines ?? null}
                 requiredFields={mail.mailCard?.requiredFields ?? []}
                 emptyNote="Mailing address was not read from an official rules page."
               />
-              <details className="text-sm leading-6">
+              {mail.liveVerified ? null : <details className="text-sm leading-6">
                 <summary className="cursor-pointer font-medium">Preview the card when rules include an address</summary>
                 <p className="mt-2 text-xs leading-5 text-[#3c4043]">Layout preview from rules text stored in this app. Not a sponsor and not a listing. The lines stay blank for you to write at print time.</p>
                 <div className="mt-2">
                   <MailInPrintCard addressLines={mailCardLayoutFixture()?.addressLines ?? null} requiredFields={mailCardLayoutFixture()?.requiredFields ?? []} />
                 </div>
-              </details>
+              </details>}
               <Button type="button" variant="outline" className="w-fit rounded-full" onClick={() => setMailId(null)}>
                 Close mail-in
               </Button>
@@ -994,15 +1100,27 @@ function HomeSearchControls({
             </Label>
           ))}
         </div>
-        <label className="ml-auto inline-flex items-center gap-2">
-          Sort:
-          <select aria-label="Sort" value={sort} onChange={(event) => onSort(event.target.value as typeof sort)} className="h-8 bg-transparent text-sm text-[#202124]">
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-            <option value="ending-soonest">Ending soonest</option>
-            <option value="ending-latest">Ending latest</option>
-          </select>
-        </label>
+        <div className="ml-auto flex flex-1 flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          <label className="inline-flex items-center gap-2">
+            Sort:
+            <select aria-label="Sort" value={sort} onChange={(event) => onSort(event.target.value as typeof sort)} className="h-8 bg-transparent text-sm text-[#202124]">
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+              <option value="ending-soonest">Ending soonest</option>
+              <option value="ending-latest">Ending latest</option>
+            </select>
+          </label>
+          <label className="inline-flex items-center gap-2">
+            Entry:
+            <select aria-label="Entry" value={entry} onChange={(event) => onEntry(event.target.value as FrequencyFilter)} className="h-8 bg-transparent text-sm text-[#202124]">
+              <option value="all">Any</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="once">One-time</option>
+              <option value="unknown">Not stated</option>
+            </select>
+          </label>
+        </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Show">
@@ -1014,16 +1132,6 @@ function HomeSearchControls({
             </Label>
           ))}
         </div>
-        <label className="inline-flex items-center gap-2">
-          Entry:
-          <select aria-label="Entry" value={entry} onChange={(event) => onEntry(event.target.value as FrequencyFilter)} className="h-8 bg-transparent text-sm text-[#202124]">
-            <option value="all">Any</option>
-            <option value="daily">Daily</option>
-            <option value="weekly">Weekly</option>
-            <option value="once">One-time</option>
-            <option value="unknown">Not stated</option>
-          </select>
-        </label>
       </div>
       {hidden > 0 ? (
         <p className="mt-2 text-sm text-[#3c4043]" data-filters-hidden={hidden}>
@@ -1320,10 +1428,20 @@ function SearchAllowanceMark({ allowance }: { allowance: AllowanceView | null })
   );
 }
 
-function CheckTag({ reasons }: { reasons: string[] }) {
+function Hint({ text, children }: { text: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onPointerDown={(event) => { if (event.pointerType !== "mouse") setOpen((current) => !current); }}>
+      {children}
+      {open ? <span role="tooltip" data-save-tooltip="yes" className="absolute top-full left-0 z-20 mt-1 w-48 rounded-md border border-[#dadce0] bg-white p-2 text-left text-xs leading-5 text-[#3c4043] shadow-sm">{text}</span> : null}
+    </span>
+  );
+}
+
+function CheckTag({ reasons, pageUrl }: { reasons: string[]; pageUrl?: string }) {
   const describedBy = useId();
   const [open, setOpen] = useState(false);
-  const shown = open && reasons.length > 0;
+  const shown = open && (reasons.length > 0 || Boolean(pageUrl));
   return (
     <span className="relative inline-flex" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
       <button
@@ -1338,12 +1456,17 @@ function CheckTag({ reasons }: { reasons: string[] }) {
         Check
       </button>
       {shown ? (
-        <span id={describedBy} role="tooltip" data-check-tooltip="yes" className="absolute top-full left-0 z-20 mt-1 w-56 rounded-md border border-[#f3e2b3] bg-white p-2 text-left text-xs leading-5 text-[#3c4043] shadow-sm">
+        <span id={describedBy} role="tooltip" data-check-tooltip="yes" className="absolute top-full left-0 z-20 mt-1 w-64 rounded-md border border-[#f3e2b3] bg-white p-2 text-left text-xs leading-5 text-[#3c4043] shadow-sm">
           <ul>
             {reasons.map((reason) => (
               <li key={reason}>{reason}</li>
             ))}
           </ul>
+          {pageUrl ? (
+            <a className="mt-1 inline-block text-[#1a0dab] underline" href={pageUrl} target="_blank" rel="noreferrer" data-check-extension="yes">
+              Check with extension
+            </a>
+          ) : null}
         </span>
       ) : null}
     </span>
@@ -1404,7 +1527,7 @@ function EntrySampleRow({
   onMail: () => void;
   onZoom?: () => void;
 }) {
-  const dates = endLines(item.end);
+  const dates = endLines(item.end, item.liveVerified === true);
   const hover = useRef<number | null>(null);
   const mounted = useRef(true);
   function clearHover() {
@@ -1435,7 +1558,7 @@ function EntrySampleRow({
   const caution = cautionForUrl(item.url, profileState) ?? item.caution ?? null;
   const action = entryAction(item);
   const showMail = Boolean(item.mailIn) || item.kind === "mixed";
-  const showCompare = shared || item.kind === "mixed";
+  const showCompare = shared || !item.liveVerified || item.kind === "mixed";
   const side = currentEntrySide(item);
   const caption = enterCaption(item);
   const tax = entryTaxLine({ arvUsd: item.arvUsd ?? null, arvKind: item.arvKind ?? "unstated", stateChoice, prizeYear: prizeYearOf(item.end) });
@@ -1449,18 +1572,26 @@ function EntrySampleRow({
     <article data-entry-id={item.id} className={`grid grid-cols-[2.25rem_7.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-3 border-b border-[#ebebeb] py-4 ${ROW_GRID}`}>
       <div className="flex h-[120px] flex-col items-center justify-center gap-2">
         {showPin ? (
-          <button type="button" className="flex size-9 items-center justify-center rounded-full border border-[#dadce0] text-lg text-[#174ea6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a73e8]" aria-pressed={pinned} onClick={onPin}>
-            <span aria-hidden="true">{pinned ? "★" : "☆"}</span>
-            <span className="sr-only">{pinned ? `Unpin ${item.title}` : `Pin ${item.title}`}</span>
-          </button>
+          <Hint text="Saves this contest on the Saved tab. Click again to remove it.">
+            <button type="button" className="flex size-9 items-center justify-center rounded-full border border-[#dadce0] text-lg text-[#174ea6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a73e8]" aria-pressed={pinned} onClick={onPin}>
+              <span aria-hidden="true">{pinned ? "★" : "☆"}</span>
+              <span className="sr-only">{item.liveVerified ? (pinned ? `Remove ${item.title} from Saved` : `Save ${item.title}`) : pinned ? `Unpin ${item.title}` : `Pin ${item.title}`}</span>
+            </button>
+          </Hint>
         ) : null}
-        {onSave ? <Checkbox checked={saveChecked} aria-label={`Save contest ${item.title}`} onCheckedChange={onSave} /> : null}
+        {onSave ? (
+          <Hint text="Saves this contest on the Saved tab. Uncheck to remove it.">
+            <Checkbox checked={saveChecked} aria-label={`Save contest ${item.title}`} onCheckedChange={onSave} />
+          </Hint>
+        ) : null}
       </div>
-      <button type="button" className="flex size-[120px] items-center justify-center overflow-hidden bg-[#e8eaed] text-center text-xs text-[#3c4043]" aria-label={`Enlarge illustration for ${item.title}`} onClick={onZoom}>
+      <button type="button" className="flex size-[120px] items-center justify-center overflow-hidden bg-[#e8eaed] text-center text-xs text-[#70757a]" aria-label={item.imageUrl ? `Enlarge image for ${item.title}` : item.liveVerified ? `No image for ${item.title}` : `Enlarge illustration for ${item.title}`} onClick={onZoom}>
         {item.imageUrl ? (
           // The fetched page supplied this https image.
           // eslint-disable-next-line @next/next/no-img-element
           <img src={item.imageUrl} alt="" className="size-[120px] object-cover" />
+        ) : item.liveVerified ? (
+          "No image"
         ) : (
           "Illustration"
         )}
@@ -1488,7 +1619,7 @@ function EntrySampleRow({
           {side === "free" ? <span data-method-badge="free" className="rounded-full bg-[#e6f4ea] px-2 py-0.5 text-xs text-[#137333]">Free</span> : null}
           {side === "paid" ? <span data-method-badge="paid" className="rounded-full bg-[#fff4e5] px-2 py-0.5 text-xs text-[#8a4b08]">Paid</span> : null}
           {side === "unknown" ? <span className="rounded-full bg-[#f1f3f4] px-2 py-0.5 text-xs text-[#3c4043]">Cost not stated</span> : null}
-          {checkRow ? <CheckTag reasons={checkFactLabels(item.needsChecking)} /> : null}
+          {checkRow || side === "unknown" ? <CheckTag reasons={[...checkFactLabels(item.needsChecking), ...(side === "unknown" ? [COST_CHECK_HOWTO] : [])]} pageUrl={side === "unknown" ? item.url : undefined} /> : null}
           {item.ageTag ? <span data-age-tag className="rounded-full bg-[#f1f3f4] px-2 py-0.5 text-xs text-[#3c4043]">{item.ageTag}</span> : null}
           {item.dealerPickup ? <span data-dealer-tag className="rounded-full bg-[#f1f3f4] px-2 py-0.5 text-xs text-[#3c4043]">Dealer pickup</span> : null}
         </p>
@@ -1536,15 +1667,14 @@ function EntrySampleRow({
         <div className="relative flex flex-col items-center justify-center">
           {action === "tomorrow" ? <p data-entry-pill className="text-center text-xs leading-4 text-[#3c4043]">{waitingCaption(item)}</p> : null}
           {action === "done" ? <p data-entry-pill className="text-center text-xs leading-4 text-[#3c4043]">{DONE_CAPTION}</p> : null}
-          {action === "unavailable" ? <p data-entry-pill className="text-center text-xs leading-4 text-[#3c4043]">Entry cost was not stated</p> : null}
           {action === "enter" ? (
             <>
-              <button type="button" data-entry-pill className="enter-oval focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1a73e8]" title={clickHelp} onClick={onEnter}>
+              <button type="button" data-entry-pill className="enter-oval focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1a73e8]" title={side === "unknown" ? "Confirm there is no cost before you submit." : clickHelp} onClick={onEnter}>
                 Enter
               </button>
               <p className="mt-1 max-w-[9rem] text-center text-[11px] leading-4 text-[#3c4043] sm:absolute sm:top-full sm:left-1/2 sm:mt-1 sm:w-max sm:max-w-none sm:-translate-x-1/2" title={clickHelp}>
-                {caption}
-                <span className="sr-only"> {clickHelp}</span>
+                {side === "unknown" ? "Confirm there is no cost before you submit." : caption}
+                <span className="sr-only"> {side === "unknown" ? "Confirm there is no cost before you submit. Prize Scout does not submit." : clickHelp}</span>
               </p>
             </>
           ) : null}
@@ -1693,6 +1823,72 @@ function IllustrationLightbox({ index, onIndex }: { index: number | null; onInde
         </BaseDialog.Popup>
       </DialogPortal>
     </Dialog>
+  );
+}
+
+function resultCount(total: number): string {
+  return total === 1 ? "1 result" : `${total} results`;
+}
+
+function stated(value: string | null | undefined): string {
+  const text = (value ?? "").trim();
+  if (!text || /^not stated/i.test(text)) return "Not stated";
+  return text;
+}
+
+function LiveAfford({ item }: { item: EntrySample }) {
+  const cash = item.cashNotes && item.cashNotes.length > 0 ? item.cashNotes.map((note) => note.label).join("; ") : "";
+  const value = item.arvUsd != null ? `$${item.arvUsd.toLocaleString("en-US")} ARV stated on the page` : "";
+  const delivery = stated(item.delivery);
+  const enough = Boolean(value || cash || (delivery !== "Not stated"));
+  return (
+    <section id="afford-panel" className="rounded-md border border-[#dadce0] px-3 py-3 text-sm leading-6" data-afford="live">
+      <h3 className="text-base font-medium text-[#202124]">{AFFORD_HEADING}</h3>
+      {enough ? null : <p className="mt-2">Not enough info. The page did not state a prize value, a cash option, or delivery terms.</p>}
+      <p className="mt-2">Prize value: {value || "Not stated"}</p>
+      <p>Cash option: {cash || "Not stated"}</p>
+      <p>Prize type: {item.dealerPickup ? "Dealer or FFL pickup stated on the page" : "Not stated"}</p>
+      <p>Delivery: {delivery}</p>
+      <p className="mt-2 text-xs leading-5 text-[#70757a]">General tax guidance, not a rule from this page: a prize can be taxable income. This is not a bill, a filing, or an amount you must pay before delivery.</p>
+    </section>
+  );
+}
+
+function RealCompare({ rows }: { rows: EntrySample[] }) {
+  if (rows.length < 2) return <p className="text-sm" data-compare="need-two">Save at least two contests to compare them.</p>;
+  const facts: Array<[string, (item: EntrySample) => string]> = [
+    ["End date", (item) => stated(item.end)],
+    ["ARV", (item) => (item.arvUsd != null ? `$${item.arvUsd.toLocaleString("en-US")}` : "Not stated")],
+    ["Entry frequency", (item) => stated(item.entryLimit)],
+    ["Eligibility", (item) => stated(item.eligibility)],
+    ["Cost", (item) => (currentEntrySide(item) === "unknown" ? "Not stated" : currentEntrySide(item) === "paid" ? "Paid" : "Free")],
+    ["Cash option", (item) => (item.cashNotes && item.cashNotes.length > 0 ? item.cashNotes.map((note) => note.label).join("; ") : "Not stated")],
+    ["Entry method", (item) => stated(item.freeMethodLabel || (item.mailIn ? "Mail-in" : item.entryLimit))],
+    ["Odds", () => "Not stated"],
+  ];
+  return (
+    <div className="overflow-x-auto text-sm" data-compare="live">
+      <table className="w-full border-collapse text-left">
+        <thead>
+          <tr>
+            <th className="border-b border-[#dadce0] py-1 pr-3 font-medium">Fact</th>
+            {rows.map((item) => (
+              <th key={item.id} className="border-b border-[#dadce0] py-1 pr-3 font-medium">{item.title}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {facts.map(([label, read]) => (
+            <tr key={label}>
+              <th className="py-1 pr-3 font-normal text-[#3c4043]">{label}</th>
+              {rows.map((item) => (
+                <td key={item.id} className="py-1 pr-3">{read(item)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

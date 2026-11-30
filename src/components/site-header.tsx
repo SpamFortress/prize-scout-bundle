@@ -44,16 +44,17 @@ export function SiteHeader() {
   const showPractice = stickPractice || pathname.startsWith("/practice") || pathname.startsWith("/design-preview");
   const links = showPractice ? PRACTICE_LINKS : LINKS;
   const hideWordmark = pathname === "/practice" && (practice?.homeAtFront ?? true);
+  const showWordmark = (showPractice || pathname.startsWith("/sample")) && !hideWordmark;
   return (
     <header className="fixed inset-x-0 top-0 z-20 flex h-14 items-center border-b border-[#ebebeb] bg-white px-3 sm:px-5" style={{ backgroundColor: "#ffffff", opacity: 1 }}>
-      {showPractice && !hideWordmark ? (
+      {showWordmark ? (
         <Link href="/practice?front=1" className="text-lg font-normal text-[#202124] hover:underline" onClick={() => practice?.prepareFront()}>
           Prize Scout
         </Link>
       ) : null}
       <nav aria-label="Primary" className="ml-auto hidden items-center gap-0.5 md:flex">
         {links.map(([href, label]) => (
-          <Link key={href} href={href} aria-current={linkCurrent(href, pathname) ? "page" : undefined} className={itemClass(linkCurrent(href, pathname))}>
+          <Link key={href} href={href} prefetch aria-current={linkCurrent(href, pathname) ? "page" : undefined} className={itemClass(linkCurrent(href, pathname))}>
             {label}
           </Link>
         ))}
@@ -64,7 +65,7 @@ export function SiteHeader() {
         </summary>
         <nav aria-label="Primary" className="absolute right-0 mt-2 min-w-44 rounded-xl border border-[#dfe1e5] bg-white p-2 shadow-[0_1px_6px_rgba(32,33,36,0.18)]">
           {links.map(([href, label]) => (
-            <Link key={href} href={href} aria-current={linkCurrent(href, pathname) ? "page" : undefined} className="block rounded-lg px-3 py-2 text-base text-[#202124] hover:bg-[#f8f9fa]">
+            <Link key={href} href={href} prefetch aria-current={linkCurrent(href, pathname) ? "page" : undefined} className="block rounded-lg px-3 py-2 text-base text-[#202124] hover:bg-[#f8f9fa]">
               {label}
             </Link>
           ))}

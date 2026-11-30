@@ -48,7 +48,7 @@ export default function ProfilePage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="text-3xl font-normal text-[#202124]">Profile</h1>
+      <h1 className="pt-12 text-3xl font-normal text-[#202124]">Profile</h1>
       <p className="mt-2 text-sm">
         <Link href="/privacy" className="text-[#1a0dab] hover:underline">
           Privacy
@@ -62,7 +62,43 @@ export default function ProfilePage() {
       <p className="mt-2 text-sm text-[#70757a]">{unsaved.reason}</p>
       {creditLine ? <p className="mt-2 text-sm text-[#3c4043]" data-check-credit="yes">{creditLine}</p> : null}
       {scout.notice ? <p className="mt-4 text-sm">{scout.notice}</p> : null}
-      <form className="mt-6 space-y-5" onSubmit={(event) => event.preventDefault()}>
+      <form className="mt-6 space-y-5" onSubmit={(event) => event.preventDefault()} data-entry-identity="yes">
+        <p className="text-sm text-[#70757a]">These fields stay in this tab. They are not sent to a server and they are not sample data.</p>
+        {(
+          [
+            ["firstName", "First name"],
+            ["lastName", "Last name"],
+            ["email", "Email"],
+            ["phone", "Phone"],
+            ["address1", "Street address"],
+            ["address2", "Street address 2"],
+            ["city", "City"],
+            ["state", "State"],
+            ["zip", "ZIP"],
+            ["country", "Country"],
+            ["dob", "Date of birth"],
+            ["gender", "Gender, optional"],
+            ["x", "X"],
+            ["instagram", "Instagram"],
+            ["facebook", "Facebook"],
+            ["tiktok", "TikTok"],
+            ["youtube", "YouTube"],
+            ["ffl", "Preferred FFL dealer, optional"],
+          ] as const
+        ).map(([key, label]) => (
+          <label key={key} className="block text-sm">
+            {label}
+            <Input aria-label={label} className="mt-1 h-11 rounded-full px-4" value={scout.entryIdentity[key]} onChange={(event) => scout.setEntryIdentity({ [key]: event.target.value })} />
+          </label>
+        ))}
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={scout.entryIdentity.tagPerSponsor} onChange={(event) => scout.setEntryIdentity({ tagPerSponsor: event.target.checked })} />
+          Add a per-sponsor tag to the email when a form allows it
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={scout.entryIdentity.ageConfirm} onChange={(event) => scout.setEntryIdentity({ ageConfirm: event.target.checked })} />
+          I confirm I meet the age this contest states
+        </label>
         <label className="block text-sm">
           Country for eligibility
           <select
@@ -185,7 +221,7 @@ export default function ProfilePage() {
           </a>
         </div>
       </form>
-      <DeleteMyData />
+      <DeleteMyData onDeleted={() => scout.clearEntryIdentity()} />
     </main>
   );
 }

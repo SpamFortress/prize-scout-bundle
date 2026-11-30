@@ -21,7 +21,7 @@ describe("practice search results", () => {
         await route.continue();
       });
       await page.goto(`${scout.origin}/practice/entries`, { waitUntil: "networkidle" });
-      await page.locator("[data-entry-id=chair]").waitFor();
+      await page.locator("[data-empty-tab]").waitFor();
       await page.goto(`${scout.origin}/practice`, { waitUntil: "networkidle" });
       await page.getByLabel("I want to win…").fill("oak table");
       await page.getByRole("button", { name: "Search", exact: true }).click();
@@ -42,7 +42,7 @@ describe("practice search results", () => {
       await page.getByRole("button", { name: "Clear", exact: true }).click();
       await page.locator("[data-practice-home=initial]").waitFor();
       await page.goto(`${scout.origin}/practice/entries`, { waitUntil: "networkidle" });
-      await page.locator("[data-entry-id=chair]").waitFor();
+      await page.locator("[data-empty-tab]").waitFor();
     } finally {
       await browser.close();
       await scout.stop();

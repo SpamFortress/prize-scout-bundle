@@ -19,7 +19,7 @@ describe("entry pill alignment", () => {
     const browser = await chromium.launch({ channel: "chrome", headless: true });
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-      await page.goto(`${scout.origin}/practice/entries`, { waitUntil: "networkidle" });
+      await page.goto(`${scout.origin}/sample/entries`, { waitUntil: "networkidle" });
       const chair = page.locator("[data-entry-id=chair]");
       const chairCenters = await pillCenters(chair);
       expect(chairCenters).not.toBeNull();
