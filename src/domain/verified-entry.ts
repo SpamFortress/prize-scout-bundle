@@ -103,6 +103,8 @@ function eligibilityLine(facts: RulesFacts | undefined): string {
 }
 
 function entryLimit(facts: RulesFacts | undefined): string {
+  const quote = facts?.frequencyQuote?.replace(/\s+/g, " ").trim();
+  if (quote && /\b(?:\d+|ten)\b/i.test(quote) && /entr/i.test(quote)) return quote;
   if (!facts || facts.frequency === "unstated") return "Not stated on the fetched rules";
   if (facts.frequency === "daily") return "Once daily";
   if (facts.frequency === "weekly") return "Once weekly";

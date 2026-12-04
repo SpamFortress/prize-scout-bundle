@@ -93,8 +93,6 @@ async function writeUsage(snapshot: UsageSnapshot): Promise<void> {
 export function dailyCap(): number {
   const free = numberFromEnv("PRIZE_SCOUT_FREE_DAILY_CAP");
   if (free !== null && free >= 1) return Math.floor(free);
-  const legacy = numberFromEnv("PRIZE_SCOUT_SEARCH_DAILY_CAP");
-  if (legacy !== null && legacy >= 1) return Math.floor(legacy);
   return DEFAULT_FREE_DAILY_CAP;
 }
 

@@ -7,7 +7,7 @@ import { EntriesPreview } from "@/app/design-preview/entries-preview";
 function PracticeShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const params = useSearchParams();
-  if (path.startsWith("/practice/profile") || path.startsWith("/practice/casino") || path.startsWith("/practice/checked")) return children;
+  if (path.startsWith("/practice/profile")) return children;
   const scope = path.startsWith("/practice/saved") ? "saved" : path.startsWith("/practice/entries") ? "entries" : "home";
   if (scope === "home") return <EntriesPreview scope="home" front={params.get("front") === "1"} />;
   return (

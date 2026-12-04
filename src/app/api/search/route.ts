@@ -40,6 +40,8 @@ export async function POST(request: Request) {
   const query = body && typeof body === "object" && "query" in body ? String((body as { query?: unknown }).query ?? "") : "";
   const offsetRaw = body && typeof body === "object" && "offset" in body ? Number((body as { offset?: unknown }).offset) : 0;
   const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.min(200, Math.floor(offsetRaw)) : 0;
+  const stateRaw = body && typeof body === "object" && "state" in body ? String((body as { state?: unknown }).state ?? "") : "";
+  const profileState = /^[A-Za-z]{2}$/.test(stateRaw) ? stateRaw.toUpperCase() : undefined;
   if (!query.trim()) {
     return NextResponse.json({ ok: false, paused: false, listings: [], message: "A blank search is not sent.", submitted: false }, { status: 400 });
   }
@@ -68,6 +70,7 @@ export async function POST(request: Request) {
       fetchImpl: fetch,
       lookupImpl: lookupPublic,
       now: () => new Date(),
+      profileState,
       apiKey: process.env[SEARCH_API_KEY_ENV],
       searchUrl: process.env.PRIZE_SCOUT_SEARCH_URL,
       maxBraveCalls: 1 + extras,

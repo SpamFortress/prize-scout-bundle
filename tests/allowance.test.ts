@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { allowanceText } from "@/domain/usage";
+import { dailyCap } from "@/server/usage-store";
 
 describe("searches left label", () => {
   it("shows one total, explains free and bonus in the tip, and says out only when nothing remains", () => {
@@ -11,4 +12,15 @@ describe("searches left label", () => {
     expect(allowanceText(0, 0, 3)).toEqual({ text: "0 searches left", tip: "0 free today", out: false });
     expect(allowanceText(0, 0, 0)).toEqual({ text: "Out of searches", tip: "", out: true });
   });
+
+  it("keeps the free allowance at 10 when the old 25 cap is still set", () => {
+    process.env.PRIZE_SCOUT_SEARCH_DAILY_CAP = "25";
+    delete process.env.PRIZE_SCOUT_FREE_DAILY_CAP;
+    expect(dailyCap()).toBe(10);
+  });
+});
+
+afterEach(() => {
+  delete process.env.PRIZE_SCOUT_SEARCH_DAILY_CAP;
+  delete process.env.PRIZE_SCOUT_FREE_DAILY_CAP;
 });

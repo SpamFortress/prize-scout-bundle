@@ -37,6 +37,7 @@ function calendarFromSample(item: EntrySample): CalendarContest {
 import { applyLiveFilters, LIVE_SOURCES, OPEN_LIVE_FILTERS, type LiveFilterState } from "@/domain/live-filters";
 import { checkFactLabels, COST_CHECK_HOWTO } from "@/config/results-view";
 import { bucketRows } from "@/config/results-view";
+import { hiddenFromDefaultResults } from "@/domain/result-visibility";
 import { PAUSE_LINE } from "@/domain/usage";
 import { DonationMeter } from "@/components/donation-meter";
 import { mailCardLayoutFixture } from "@/domain/rules-facts";
@@ -175,7 +176,10 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
     new Date(),
   );
   const homeShown = [...filteredLive.shown.filter((item) => matchesFrequency(item, tab?.frequency ?? "all"))].sort((a, b) => comparePracticeOrder(a, b, tab?.order ?? "newest"));
-  const homeHidden = verifiedRows.length - homeShown.length;
+  const homeListed = homeShown.filter((item) => !hiddenFromDefaultResults(item));
+  const homeOpen = homeListed.filter((item) => item.placement !== "related");
+  const openPool = verifiedRows.filter((item) => !hiddenFromDefaultResults(item) && item.placement !== "related");
+  const homeHidden = Math.max(0, openPool.length - homeOpen.length);
   const savedRows = (practice?.savedRows ?? []).map((item) => presentEntry(item, freeUsedIds));
   const enteredRows = (practice?.enteredRows ?? []).map((item) => ({ ...presentEntry(item, freeUsedIds), tracked: true }));
   const catalog = scope === "saved" ? savedRows : scope === "entries" ? enteredRows : scope === "home" ? verifiedRows : samples;
@@ -252,6 +256,8 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   const listedIds = [...(homeLanding ? [] : homeResults ? [] : visible), ...verifiedRows].map((item) => item.id).join("\n");
   const liveQueryKey = homeGroups.map((group) => `${group.id}\t${group.query}`).join("\n");
   const loadedSearch = useRef(new Map<string, EntrySample[]>());
+  const profileStateRef = useRef(profile.state);
+  profileStateRef.current = profile.state;
   useEffect(() => {
     if (scope !== "home") return;
     let cancelled = false;
@@ -279,7 +285,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
         const response = await fetch("/api/search", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query, offset }),
+          body: JSON.stringify({ query, offset, state: profileStateRef.current }),
         });
         const body = (await response.json()) as { listings?: VerifiedPracticeRow[]; paused?: boolean; nextOffset?: number | null; pauseLine?: string; donationUrl?: string | null; message?: string; allowance?: { text?: string; tip?: string; out?: boolean; donationUrl?: string | null } };
         const nextAllowance = readAllowance(body.allowance);
@@ -669,12 +675,12 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           ) : null}
           {!searching ? (
             <p className="mt-4 text-sm text-[#3c4043]" data-result-count="yes">
-              {homeHidden > 0 ? `${homeShown.length} of ${verifiedRows.length} shown` : resultCount(verifiedRows.length)}
+              {homeHidden > 0 ? `${homeOpen.length} of ${homeOpen.length + homeHidden} shown` : resultCount(homeOpen.length)}
             </p>
           ) : null}
           {verifiedRows.length > 0 ? (
             <SearchResultLists
-              items={homeShown}
+              items={homeListed}
               stateChoice={stateChoice}
               saveChecked={(id) => Boolean(practice?.savedRows.some((row) => row.id === id))}
               onSave={(id) => {
@@ -1562,12 +1568,21 @@ function EntrySampleRow({
         <p className="mt-1 flex flex-wrap gap-1">
           {side === "free" ? <span data-method-badge="free" className="rounded-full bg-[#e6f4ea] px-2 py-0.5 text-xs text-[#137333]">Free</span> : null}
           {side === "paid" ? <span data-method-badge="paid" className="rounded-full bg-[#fff4e5] px-2 py-0.5 text-xs text-[#8a4b08]">Paid</span> : null}
-          {side === "unknown" ? <span className="rounded-full bg-[#f1f3f4] px-2 py-0.5 text-xs text-[#3c4043]">Cost not stated</span> : null}
+          {side === "unknown" && !/no contribution required/i.test(`${item.freeMethodLabel ?? ""} ${item.rulesNote ?? ""}`) ? <span className="rounded-full bg-[#f1f3f4] px-2 py-0.5 text-xs text-[#3c4043]">Cost not stated</span> : null}
+          {/donation path/i.test(item.rulesNote ?? "") ? <span data-donation-path="yes" className="rounded-full bg-[#fff4e5] px-2 py-0.5 text-xs text-[#8a4b08]">Donation path</span> : null}
+          {/no contribution required/i.test(`${item.freeMethodLabel ?? ""} ${item.rulesNote ?? ""}`) ? <span className="rounded-full bg-[#e6f4ea] px-2 py-0.5 text-xs text-[#137333]">No contribution required</span> : null}
           {checkRow || side === "unknown" ? <CheckTag reasons={[...checkFactLabels(item.needsChecking), ...(side === "unknown" ? [COST_CHECK_HOWTO] : [])]} pageUrl={side === "unknown" ? item.url : undefined} /> : null}
           {item.ageTag ? <span data-age-tag className="rounded-full bg-[#f1f3f4] px-2 py-0.5 text-xs text-[#3c4043]">{item.ageTag}</span> : null}
           {item.dealerPickup ? <span data-dealer-tag className="rounded-full bg-[#f1f3f4] px-2 py-0.5 text-xs text-[#3c4043]">Dealer pickup</span> : null}
         </p>
         {item.freeMethodLabel ? <p data-free-method className="mt-1 text-xs leading-4 text-[#3c4043]">{item.freeMethodLabel}</p> : null}
+        {item.mailAmoe?.postmarkBy || item.mailAmoe?.receivedBy ? (
+          <p data-mail-deadlines className="mt-1 text-xs leading-4 text-[#3c4043]">
+            Mail-in: {[item.mailAmoe.postmarkBy ? `postmarked by ${item.mailAmoe.postmarkBy}` : "", item.mailAmoe.receivedBy ? `received by ${item.mailAmoe.receivedBy}` : ""].filter(Boolean).join(", ")}
+            {/from search snippet/i.test(item.rulesNote ?? "") ? ". From search snippet." : "."}
+          </p>
+        ) : null}
+        {item.entryLimit && !/not stated/i.test(item.entryLimit) ? <p data-entry-limit className="mt-1 text-xs leading-4 text-[#3c4043]">Entry limit: {item.entryLimit}{/from search snippet/i.test(item.rulesNote ?? "") ? ". From search snippet." : ""}</p> : null}
         {caution ? <p data-source-caution className="mt-1 text-xs leading-4 text-[#8a4b08]">{caution}</p> : null}
         {item.cashNotes?.map((note) =>
           note.tone === "positive" ? (

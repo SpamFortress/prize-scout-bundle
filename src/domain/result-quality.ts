@@ -511,7 +511,18 @@ const AGGREGATOR_HOSTS = [
   "freebiemom.com",
   "giveawaylisting.com",
   "allcargiveaways.com",
+  "giveawaycars.com",
 ];
+
+/** A legal, blog, or nominate page is not an entry form. */
+export function isNonEntryUrl(url: string): boolean {
+  try {
+    const path = new URL(url).pathname.toLowerCase();
+    return /\/(?:legal|privacy|terms|blog|news|nominate)(?:\/|$)/.test(path);
+  } catch {
+    return false;
+  }
+}
 
 function hostOfUrl(url: string): string {
   try {
