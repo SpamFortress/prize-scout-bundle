@@ -1,4 +1,4 @@
-const ADDON_VERSION = "0.2.2";
+const ADDON_VERSION = "0.2.3";
 const tokenInput = document.querySelector("#token");
 const appInput = document.querySelector("#app");
 const button = document.querySelector("#check");
@@ -6,8 +6,16 @@ const status = document.querySelector("#status");
 
 const savedToken = localStorage.getItem("prize-scout-token") || "";
 const savedApp = localStorage.getItem("prize-scout-app") || "http://127.0.0.1:4342";
+const privacyLink = document.querySelector("#privacy");
 tokenInput.value = savedToken;
 appInput.value = savedApp;
+
+function syncPrivacyLink() {
+  const app = appInput.value.trim().replace(/\/$/, "") || "http://127.0.0.1:4342";
+  if (privacyLink) privacyLink.href = app + "/privacy";
+}
+syncPrivacyLink();
+appInput.addEventListener("change", syncPrivacyLink);
 
 function show(message, checked) {
   status.textContent = "";
@@ -60,6 +68,43 @@ function showCheck(body) {
     link.textContent = "Open rules";
     status.appendChild(link);
   }
+}
+
+function showConfirm(panel, app, token) {
+  const box = document.querySelector("#confirm");
+  const fields = document.querySelector("#confirm-fields");
+  const thanks = document.querySelector("#confirm-thanks");
+  if (!box || !fields) return;
+  fields.textContent = "";
+  thanks.textContent = "";
+  (panel.missing || []).forEach(function (fact) {
+    const label = document.createElement("label");
+    label.textContent = (panel.prompts && panel.prompts[fact]) || fact;
+    const input = document.createElement("input");
+    input.dataset.fact = fact;
+    input.value = (panel.extracted && panel.extracted[fact]) || "";
+    label.appendChild(input);
+    fields.appendChild(label);
+  });
+  box.hidden = false;
+  const send = document.querySelector("#confirm-send");
+  send.onclick = async function () {
+    const facts = {};
+    fields.querySelectorAll("input").forEach(function (input) {
+      facts[input.dataset.fact] = input.value;
+    });
+    try {
+      const response = await fetch(app + "/api/addon/confirm", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + token },
+        body: JSON.stringify({ url: panel.url, facts: facts }),
+      });
+      const payload = await response.json();
+      thanks.textContent = (payload && payload.message) || "Thanks — you'll earn credit when someone else confirms this too.";
+    } catch {
+      thanks.textContent = "The practice app on 127.0.0.1 did not answer. Your facts are still in the fields.";
+    }
+  };
 }
 
 button.addEventListener("click", async function () {
@@ -169,6 +214,7 @@ button.addEventListener("click", async function () {
       return;
     }
     showCheck(body);
+    if (body && body.confirm && body.confirm.missing && body.confirm.missing.length) showConfirm(body.confirm, app, token);
   } catch {
     show("The practice app on 127.0.0.1 did not answer.", false);
   } finally {

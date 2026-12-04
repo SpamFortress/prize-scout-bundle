@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { classifyRenderedPage, storeRenderedCheck, withAddonVersion } from "@/server/addon-check";
+import { confirmFieldsFor } from "@/server/check-reward";
 import { PAIRING_EXPIRED_MESSAGE, addonCorsHeaders, addonPersistence, authorizeAddonPost, preparePairing } from "@/server/addon-pairing";
 import { authorizeBrowserToken, saveBrowserCheck } from "@/server/browser-pairing";
 import { clientIp, rateLimit } from "@/server/rate-limit";
@@ -49,5 +50,6 @@ export async function POST(request: Request) {
     storeRenderedCheck(result, new Date().toISOString(), snapshot);
     await addonPersistence();
   }
-  return NextResponse.json({ ok: true, ...result }, { headers });
+  const confirm = confirmFieldsFor(snapshot, url, result.endIso, result.listingGroup);
+  return NextResponse.json({ ok: true, ...result, confirm }, { headers });
 }

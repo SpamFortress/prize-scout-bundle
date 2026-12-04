@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -50,8 +50,8 @@ export function ProfilePreview({ onBack }: { onBack: () => void }) {
   const practice = usePracticeOptional();
   const onPracticeTab = usePathname().startsWith("/practice");
   const [localReceipts, setLocalReceipts] = useState<SampleReceipt[]>(SAMPLE_RECEIPTS);
-  const receipts = practice ? practice.receipts : localReceipts;
-  const setReceipts = practice ? practice.setReceipts : setLocalReceipts;
+  const receipts = onPracticeTab && practice ? practice.receipts : localReceipts;
+  const setReceipts = onPracticeTab && practice ? practice.setReceipts : setLocalReceipts;
   const savedIds = practice?.checked ?? ["demo-illustration-1", "demo-illustration-2", "demo-illustration-3"];
   const enteredIds = practice?.confirmedEntryIds ?? [];
   const groups = groupPracticeGiveaways(savedIds, enteredIds);
@@ -65,6 +65,20 @@ export function ProfilePreview({ onBack }: { onBack: () => void }) {
   const [winNotices, setWinNotices] = useState(true);
   const [problemNotices, setProblemNotices] = useState(true);
   const [promoNotices, setPromoNotices] = useState(false);
+  const [creditLine, setCreditLine] = useState("");
+  useEffect(() => {
+    let stop = false;
+    fetch("/api/rewards")
+      .then((response) => response.json())
+      .then((body: { ok?: boolean; earned?: number; pending?: number }) => {
+        if (stop || !body.ok) return;
+        setCreditLine(`Earned bonus searches: ${body.earned ?? 0}. Pending checks: ${body.pending ?? 0}.`);
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, []);
 
   const openReceipt = receipts.find((item) => item.id === openReceiptId) ?? null;
   const shown = useMemo(() => {
@@ -109,6 +123,7 @@ export function ProfilePreview({ onBack }: { onBack: () => void }) {
         </p>
       )}
       <h1 className="mt-6 text-3xl font-normal text-[#202124]">Profile</h1>
+      {creditLine ? <p className="mt-2 text-sm text-[#3c4043]" data-check-credit="yes">{creditLine}</p> : null}
       {notice ? (
         <p className="mt-4 text-sm text-[#3c4043]" role="status">
           {notice}

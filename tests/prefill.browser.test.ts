@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { describe, expect, it } from "vitest";
 import { chromium } from "playwright";
-import { fillPrizeScoutForm, SAMPLE_PREFILL_CARD } from "@/domain/prefill";
+import { fillPrizeScoutForm, PAID_DONATION_NOTE, SAMPLE_PREFILL_CARD } from "@/domain/prefill";
 
 const GLEAM_STYLE = `<!doctype html>
 <html><head><title>Practice Gleam-style form</title></head>
@@ -62,12 +62,12 @@ describe("cross-site prefill", () => {
       const httpbin = await page.evaluate(fillPrizeScoutForm, SAMPLE_PREFILL_CARD);
       await page.screenshot({ path: "/opt/cursor/artifacts/prefill-httpbin-after.png" });
       expect(httpbin.clickedSubmit).toBe(false);
+      expect(httpbin.filled).toEqual([]);
+      expect(httpbin.limits).toContain(PAID_DONATION_NOTE);
       expect(page.url()).toContain("/forms/post");
-      expect(await page.locator("input[name=custname]").inputValue()).toBe(SAMPLE_PREFILL_CARD.name);
-      expect(await page.locator("input[name=custtel]").inputValue()).toBe(SAMPLE_PREFILL_CARD.phone);
-      expect(await page.locator("input[name=custemail]").inputValue()).toBe(SAMPLE_PREFILL_CARD.email);
-      expect(httpbin.filled.map((item) => item.field).sort()).toEqual(["email", "name", "phone"]);
-      expect(httpbin.notOnPage.sort()).toEqual(["address", "city", "dob", "state", "zip"]);
+      expect(await page.locator("input[name=custname]").inputValue()).toBe("");
+      expect(await page.locator("input[name=custtel]").inputValue()).toBe("");
+      expect(await page.locator("input[name=custemail]").inputValue()).toBe("");
 
       await page.goto(local.origin, { waitUntil: "domcontentloaded" });
       await page.locator("input[name=name]").waitFor();
@@ -86,6 +86,21 @@ describe("cross-site prefill", () => {
       expect(await page.locator("#shadow-email").inputValue()).toBe("");
       expect(await page.evaluate(() => (window as unknown as { __closedEmail: HTMLInputElement }).__closedEmail.value)).toBe("");
       expect(await page.evaluate(() => (window as unknown as { __submitted?: boolean }).__submitted === true)).toBe(false);
+      const donation = await listen(`<!doctype html><html><body><h1>Free entry and a donation</h1><label>Donation amount <input name="amount"></label><label>Name <input name="name"></label><label>Email <input type="email" name="email"></label></body></html>`);
+      await page.goto(donation.origin, { waitUntil: "domcontentloaded" });
+      const donationReport = await page.evaluate(fillPrizeScoutForm, SAMPLE_PREFILL_CARD);
+      expect(donationReport.filled).toEqual([]);
+      expect(donationReport.clickedSubmit).toBe(false);
+      expect(donationReport.limits).toContain(PAID_DONATION_NOTE);
+      expect(await page.locator("input[name=name]").inputValue()).toBe("");
+      await donation.close();
+      const mixed = await listen(`<!doctype html><html><body><p>No purchase necessary. Purchase entries are also offered.</p><label>Name <input name="name"></label><label>Email <input type="email" name="email"></label></body></html>`);
+      await page.goto(mixed.origin, { waitUntil: "domcontentloaded" });
+      const mixedReport = await page.evaluate(fillPrizeScoutForm, SAMPLE_PREFILL_CARD);
+      expect(mixedReport.filled).toEqual([]);
+      expect(mixedReport.limits).toContain(PAID_DONATION_NOTE);
+      expect(await page.locator("input[name=email]").inputValue()).toBe("");
+      await mixed.close();
       expect(localReport.limits.some((item) => item.includes("cross-origin iframe"))).toBe(true);
       expect(localReport.filled.map((item) => item.field)).toEqual(expect.arrayContaining(["name", "email", "phone", "address", "dob"]));
       expect(localReport.filled.some((item) => item.matched === "shadow-email" || item.matched === "email")).toBe(true);

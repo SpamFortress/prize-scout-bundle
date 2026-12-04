@@ -1,6 +1,6 @@
 import { formatAddonEnd } from "@/domain/dates";
 import type { EntryClock, RulesZone } from "@/domain/entry-clock";
-import { entryHostPolicy } from "@/domain/prefill";
+import { entryHostPolicy, pageHasPaidDonationOrOrder, PAID_DONATION_NOTE } from "@/domain/prefill";
 import type { MailAmoe } from "@/domain/types";
 import type { VerifiedPracticeRow } from "@/domain/verified-entry";
 import type { Source } from "@/domain/types";
@@ -101,6 +101,8 @@ export interface EntrySample {
   addonChecked?: boolean;
   /** Calendar date the sponsor page was last fetched. */
   lastChecked?: string | null;
+  /** Facts the page did not confirm. Only codes the search already recorded. */
+  needsChecking?: Array<"endDate" | "freeEntry" | "eligibility" | "entryMethod">;
   /** Add-on build that checked this row, when the popup sent one. */
   addonVersion?: string;
 }
@@ -265,6 +267,54 @@ export interface PracticeSearchGroup {
   active: boolean;
 }
 
+/** Search replaces every chip with this one query. A blank query does nothing. */
+export function replacePracticeSearch(query: string, id: string): PracticeSearchGroup[] | null {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+  return [{ id, query: trimmed, active: true }];
+}
+
+/** Add search appends one chip. A blank query does nothing. The same text is not added twice. */
+export function appendPracticeSearch(groups: readonly PracticeSearchGroup[], query: string, id: string): PracticeSearchGroup[] | null {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+  const existing = groups.find((group) => group.query.toLowerCase() === trimmed.toLowerCase());
+  if (existing) return groups.map((group) => ({ ...group, active: group.id === existing.id }));
+  return [...groups.map((group) => ({ ...group, active: false })), { id, query: trimmed, active: true }];
+}
+
+export function removePracticeSearch(groups: readonly PracticeSearchGroup[], id: string): PracticeSearchGroup[] {
+  return groups.filter((group) => group.id !== id);
+}
+
+/** Clear drops every chip. It does not record a search. */
+export function clearPracticeSearch(): PracticeSearchGroup[] {
+  return [];
+}
+
+export interface QueryBundle<T> {
+  id: string;
+  query: string;
+  rows: readonly T[];
+}
+
+/** A row found by two queries stays until every query that returned it is removed. */
+export function rowsForQueryBundles<T extends { id: string }>(bundles: readonly QueryBundle<T>[]): T[] {
+  const seen = new Set<string>();
+  const rows: T[] = [];
+  for (const bundle of bundles) {
+    for (const row of bundle.rows) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
+export const SEARCHING_LABEL = "Searching…";
+export const SEARCH_FAILED = "Search did not finish. Try again.";
+
 /** A blank query does not open or replace a group. Search updates the open group, or starts one. */
 export function commitPracticeSearch(groups: readonly PracticeSearchGroup[], query: string, id: string): PracticeSearchGroup[] | null {
   const trimmed = query.trim();
@@ -316,13 +366,15 @@ export function filterPracticeRows(
     return haystack.includes(needle);
   });
   const copy = [...rows];
-  copy.sort((a, b) => {
-    if (input.order === "oldest") return (a.published ?? a.end).localeCompare(b.published ?? b.end);
-    if (input.order === "ending-soonest") return a.end.localeCompare(b.end);
-    if (input.order === "ending-latest") return b.end.localeCompare(a.end);
-    return (b.published ?? b.end).localeCompare(a.published ?? a.end);
-  });
+  copy.sort((a, b) => comparePracticeOrder(a, b, input.order));
   return copy;
+}
+
+export function comparePracticeOrder(a: { published?: string; end: string }, b: { published?: string; end: string }, order: PracticeOrder): number {
+  if (order === "oldest") return (a.published ?? a.end).localeCompare(b.published ?? b.end);
+  if (order === "ending-soonest") return a.end.localeCompare(b.end);
+  if (order === "ending-latest") return b.end.localeCompare(a.end);
+  return (b.published ?? b.end).localeCompare(a.published ?? a.end);
 }
 
 /** Each sample appears once, in the earliest request that matches it. */
@@ -378,8 +430,9 @@ export function entryMethods(item: EntrySample): Array<"free" | "paid"> {
   return item.kind === "mixed" ? ["free", "paid"] : ["free"];
 }
 
-/** Free while Enter, tomorrow, or done is the current state. Paid only when the button is $ Paid. */
+/** Free while Enter, tomorrow, or done is the current state. Paid only when the button is $ Paid. An empty method list means the page did not state the cost. */
 export function currentEntrySide(item: EntrySample): "free" | "paid" | "unknown" {
+  if (item.methods && item.methods.length === 0 && !item.purchaseEntry) return "unknown";
   const action = entryAction(item);
   if (action === "unavailable") return "unknown";
   return action === "paid" ? "paid" : "free";
@@ -405,9 +458,18 @@ export function automaticCaption(item: EntrySample): string {
 
 export type EnterMode = "prefill" | "open_only" | "needs_you";
 
-/** A free form can be prefilled. Paid entries are not. Hosts that forbid automated access are open-only. */
+export { PAID_DONATION_NOTE };
+
+/** Paid, purchase, donation, contribution, or an order path. A free method beside it does not allow prefill. */
+export function blocksPrefill(item: Pick<EntrySample, "purchaseEntry" | "methods" | "rulesNote" | "freeMethodLabel" | "status" | "title" | "listingGroup">): boolean {
+  if (item.purchaseEntry || item.listingGroup === "store") return true;
+  if (item.methods?.includes("paid")) return true;
+  return pageHasPaidDonationOrOrder(`${item.title}\n${item.status}\n${item.rulesNote ?? ""}\n${item.freeMethodLabel ?? ""}`);
+}
+
+/** A free form can be prefilled. Any paid or donation path is not, even when a free method is also listed. */
 export function enterMode(item: EntrySample): EnterMode {
-  if (item.purchaseEntry || (item.methods?.includes("paid") && !item.methods.includes("free"))) return "needs_you";
+  if (blocksPrefill(item)) return entryHostPolicy(item.url) === "open-only" ? "open_only" : "needs_you";
   if (entryHostPolicy(item.url) === "open-only") return "open_only";
   if (item.liveVerified) {
     if (item.rulesVerified !== true || item.formVerified !== true || item.frequencyKnown === false) return "needs_you";
@@ -423,6 +485,62 @@ export function fetchedPageLabel(item: { liveVerified?: boolean; listingGroup?: 
     return "Check the page. This was not treated as an entry.";
   }
   return "Verified page — fetched from this URL. Not a sample.";
+}
+
+/** A search hit can omit fields. Missing ones stay empty rather than throwing. */
+export function sampleFromSearchListing(row: Partial<VerifiedPracticeRow> & { url?: string; title?: string }): EntrySample | null {
+  if (!row.url || !row.title) return null;
+  const listingGroup = row.listingGroup ?? "check";
+  return sampleFromVerified({
+    id: row.id || row.url,
+    title: row.title,
+    url: row.url,
+    rulesUrl: row.rulesUrl ?? null,
+    endIso: row.endIso ?? null,
+    entryLimit: row.entryLimit ?? "Not stated",
+    eligibility: row.eligibility ?? "Not stated",
+    automation: row.automation ?? "not_verified",
+    rulesVerified: row.rulesVerified ?? false,
+    rulesNote: row.rulesNote || (listingGroup === "verified" ? "" : ""),
+    needsChecking: row.needsChecking,
+    frequencyKnown: row.frequencyKnown ?? false,
+    methods: row.methods ?? (listingGroup === "store" ? ["paid"] : []),
+    mailIn: row.mailIn ?? false,
+    mailCard: row.mailCard ?? null,
+    arvUsd: row.arvUsd ?? null,
+    prize: row.prize ?? "Not stated",
+    formVerified: row.formVerified ?? false,
+    verificationBlock: row.verificationBlock ?? null,
+    listingGroup,
+    source: row.source ?? "web",
+    directoryName: row.directoryName ?? null,
+    purchaseEntry: row.purchaseEntry ?? listingGroup === "store",
+    freeMethodLabel: row.freeMethodLabel ?? null,
+    foundVia: row.foundVia ?? null,
+    caution: row.caution ?? null,
+    cashNotes: row.cashNotes ?? [],
+    unreadDirectory: row.unreadDirectory ?? false,
+    ageTag: row.ageTag ?? null,
+    dealerPickup: row.dealerPickup ?? false,
+    restrictionsDetail: row.restrictionsDetail ?? null,
+    snippet: row.snippet ?? "",
+    imageUrl: row.imageUrl ?? null,
+    excludedStates: row.excludedStates ?? [],
+    rulesFoundCount: row.rulesFoundCount ?? null,
+    rulesMissing: row.rulesMissing ?? [],
+    rulesRegistrationNote: row.rulesRegistrationNote ?? null,
+    scamPhrases: row.scamPhrases ?? [],
+    rulesScanSkipped: row.rulesScanSkipped ?? false,
+    mailAmoe: row.mailAmoe ?? null,
+    winnersListUrl: row.winnersListUrl ?? null,
+    rulesReadOn: row.rulesReadOn ?? null,
+    entryClock: row.entryClock ?? "unstated",
+    rulesTimeZone: row.rulesTimeZone ?? { iana: null, assumed: true },
+    winnerNotice: row.winnerNotice,
+    instantWin: row.instantWin ?? false,
+    lastChecked: row.lastChecked ?? null,
+    placement: row.placement ?? "main",
+  });
 }
 
 export function sampleFromVerified(row: VerifiedPracticeRow): EntrySample {
@@ -482,6 +600,7 @@ export function sampleFromVerified(row: VerifiedPracticeRow): EntrySample {
     rulesUrl: row.rulesUrl,
     instantWin: row.instantWin,
     rulesNote: row.rulesNote,
+    needsChecking: row.needsChecking,
     lastChecked: row.lastChecked ?? null,
     mailCard: row.mailCard,
     arvUsd: row.arvUsd,
@@ -534,9 +653,11 @@ export function rulesReading(item: EntrySample): Array<{ label: string; value: s
   const caption = enterCaption(item);
   const automated = item.automationProhibited
     ? "The fetched rules prohibit automated entry. The button says Manual · Rules and opens the official page."
-    : caption === "Needs you"
-      ? "Paid entries are not filled. A page without a readable free form is opened for you to complete."
-      : "Prize Scout can prefill the free form. You review it and press the sponsor's Submit button. Prize Scout does not submit, solve captchas, or script follows.";
+    : blocksPrefill(item)
+      ? PAID_DONATION_NOTE
+      : caption === "Needs you"
+        ? "A page without a readable free form is opened for you to complete. Nothing is filled."
+        : "Prize Scout can prefill the free form. You review it and press the sponsor's Submit button. Prize Scout does not submit, solve captchas, or script follows.";
   const lines = [
     { label: "Entry frequency", value: item.entryLimit },
     { label: "Eligibility", value: item.eligibility },
@@ -606,7 +727,8 @@ export function waitingCaption(item: EntrySample): string {
 /** One entry control. A recurring free entry waits for the next period. Only a one-time free entry can switch to $ Paid. */
 export function entryAction(item: EntrySample): EntryAction {
   const methods = entryMethods(item);
-  if (item.methods && methods.length === 0) return "unavailable";
+  if (item.purchaseEntry && !methods.includes("free")) return "paid";
+  if (item.methods && methods.length === 0) return "enter";
   const freeUsed = item.freeEntryUsed === true || item.kind === "daily-entered" || item.kind === "completed";
   if (methods.includes("free") && !freeUsed) return "enter";
   if (methods.includes("free") && isRecurringFree(item)) return "tomorrow";

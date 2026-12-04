@@ -13,7 +13,7 @@ describe("practice method filter and header", () => {
         if (msg.type() === "error" || msg.type() === "warning") logs.push(`${msg.type()}: ${msg.text()}`);
       });
       page.on("pageerror", (error) => logs.push(`pageerror: ${error.message}`));
-      await page.goto(`${scout.origin}/practice/entries`, { waitUntil: "networkidle" });
+      await page.goto(`${scout.origin}/sample/entries`, { waitUntil: "networkidle" });
       await page.getByRole("group", { name: "Entry method" }).getByRole("button", { name: "Paid", exact: true }).click();
       expect(await page.locator("[data-entry-id=truck]").count()).toBe(0);
       await page.getByRole("group", { name: "Entry method" }).getByRole("button", { name: "Free", exact: true }).click();
@@ -33,11 +33,9 @@ describe("practice method filter and header", () => {
       expect(await paidTruck.locator("[data-method-badge=free]").count()).toBe(0);
       await page.getByRole("group", { name: "Entry method" }).getByRole("button", { name: "All", exact: true }).click();
       await page.locator("[data-entry-id=chair]").locator("[data-method-badge=free]").waitFor();
-      await page.getByRole("link", { name: "Saved", exact: true }).click();
+      await page.goto(`${scout.origin}/practice/saved`, { waitUntil: "networkidle" });
       await page.getByRole("heading", { name: "Saved", exact: true }).waitFor();
-      await page.getByRole("group", { name: "Entry method" }).getByRole("button", { name: "Free", exact: true }).click();
-      await page.locator("[data-entry-id=demo-illustration-1]").waitFor();
-      await page.getByRole("group", { name: "Entry method" }).getByRole("button", { name: "Paid", exact: true }).click();
+      await page.locator("[data-empty-tab]").waitFor();
       expect(await page.locator("[data-entry-id=demo-illustration-1]").count()).toBe(0);
 
       await page.getByRole("link", { name: "About", exact: true }).click();

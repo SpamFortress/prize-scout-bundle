@@ -8,26 +8,27 @@ describe("practice clear controls and audit polish", () => {
     const browser = await chromium.launch({ channel: "chrome", headless: true });
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-      await page.goto(`${scout.origin}/practice/entries`, { waitUntil: "networkidle" });
+      await page.goto(`${scout.origin}/sample/entries`, { waitUntil: "networkidle" });
       const header = page.getByRole("banner");
       const headerColor = await header.evaluate((node) => getComputedStyle(node).backgroundColor);
       expect(headerColor).toBe("rgb(255, 255, 255)");
-      await page.locator("[data-entries-section=pinned]").getByRole("button", { name: "Reading chair drawing — illustration only", exact: true }).waitFor();
+      await page.locator("[data-entry-id=chair]").getByRole("button", { name: "Reading chair drawing — illustration only", exact: true }).waitFor();
       expect(await page.getByRole("button", { name: "Unpin all", exact: true }).count()).toBe(0);
 
-      await page.getByRole("link", { name: "Saved", exact: true }).click();
-      await page.locator("[data-entry-id=demo-illustration-1]").waitFor();
+      await page.goto(`${scout.origin}/practice/saved`, { waitUntil: "networkidle" });
+      await page.locator("[data-empty-tab]").waitFor();
+      expect(await page.locator("[data-entry-id=demo-illustration-1]").count()).toBe(0);
       await page.getByRole("main").getByRole("button", { name: "Remove all", exact: true }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
       await page.getByRole("dialog").waitFor({ state: "hidden" });
-      await page.locator("[data-entry-id=demo-illustration-1]").waitFor();
+      await page.locator("[data-empty-tab]").waitFor();
       await page.getByRole("main").getByRole("button", { name: "Remove all", exact: true }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Remove all", exact: true }).click();
-      expect(await page.locator("[data-entry-id=demo-illustration-1]").count()).toBe(0);
-      await page.getByText("Saved samples cleared").waitFor();
+      expect(await page.locator("[data-entry-id]").count()).toBe(0);
+      await page.getByText("Saved contests cleared").waitFor();
 
       await page.setViewportSize({ width: 390, height: 800 });
-      await page.goto(`${scout.origin}/practice/entries`, { waitUntil: "networkidle" });
+      await page.goto(`${scout.origin}/sample/entries`, { waitUntil: "networkidle" });
       const chair = page.locator("[data-entry-id=chair]");
       const stacked = await chair.evaluate((node) => {
         const pill = node.querySelector("[data-entry-pill]");

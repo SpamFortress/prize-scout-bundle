@@ -198,7 +198,7 @@ function mailAmoeOf(text: string, mail: { offered: boolean; card: MailInFacts | 
     ?? (/4\s*[x×]\s*6/i.exec(text)?.[0]?.replace(/\s+/g, " ").trim() ?? null)
     ?? (/\bpostcard\b/i.test(text) ? "postcard" : null)
     ?? (/\bindex card\b/i.test(text) ? "index card" : null);
-  const dated = (label: string) => new RegExp(`${label}(?:\\s+by)?\\s+([A-Z][a-z]+\\s+\\d{1,2},\\s+\\d{4}|\\d{4}-\\d{2}-\\d{2})`, "i").exec(text)?.[1] ?? null;
+  const dated = (label: string) => new RegExp(`${label}(?:\\s+by)?\\s+(\\d{1,2}/\\d{1,2}/\\d{2,4}|[A-Z][a-z]+\\s+\\d{1,2},\\s+\\d{4}|\\d{4}-\\d{2}-\\d{2})`, "i").exec(text)?.[1] ?? null;
   const limitMatch = /(?:limit of \d+\s+mail-?in entries|one mail-?in entry per [^.]{0,40}|one entry per person)/i.exec(text)?.[0] ?? null;
   const addressLines = mail.card?.addressLines ?? [];
   if (addressLines.length === 0 && !cardSize && !dated("postmarked") && !dated("received") && !limitMatch) return null;

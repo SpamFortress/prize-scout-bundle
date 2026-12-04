@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 
 export function AddonPairingToken() {
   const [token, setToken] = useState("");
-  const [masked, setMasked] = useState(false);
+  const [shown, setShown] = useState(false);
   const [revealed, setRevealed] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [ownerToken, setOwnerToken] = useState("");
@@ -36,37 +36,43 @@ export function AddonPairingToken() {
       setError("The pairing token was not changed.");
       return;
     }
-    setToken("");
-    setMasked(true);
-    setRevealed(body.token);
+    setToken(body.token);
+    setShown(true);
+    setRevealed("");
     setConfirming(false);
   }
 
-  async function copyToken() {
-    if (!revealed) return;
+  async function copyToken(value: string) {
+    if (!value) return;
     try {
-      await navigator.clipboard.writeText(revealed);
+      await navigator.clipboard.writeText(value);
     } catch {
       setError("The token could not be copied.");
-      return;
     }
-    setRevealed("");
   }
 
   return (
     <div className="mt-4 text-sm leading-6 text-[#3c4043]">
       <p>Add-on pairing token</p>
       <code data-addon-token className="mt-1 block break-all rounded-md bg-[#f8f9fa] px-3 py-2 text-xs">
-        {masked ? "••••••••" : token || "Loading…"}
+        {shown && token ? token : "••••••••"}
       </code>
-      <p>Paste this into the Prize Scout extension. Other websites cannot read it.</p>
+      <div className="mt-2 flex gap-2">
+        <Button type="button" variant="outline" className="rounded-full" onClick={() => setShown((current) => !current)} disabled={!token}>
+          {shown ? "Hide" : "Reveal"}
+        </Button>
+        <Button type="button" variant="outline" className="rounded-full" onClick={() => void copyToken(token)} disabled={!token}>
+          Copy
+        </Button>
+      </div>
+      <p>Paste this into the Prize Scout extension. Other websites cannot read it. The token stays hidden until you reveal it.</p>
       {revealed ? (
         <div className="mt-3 rounded-md border border-[#dadce0] p-3">
           <p>New pairing token. Copy it now. It is hidden after you copy it.</p>
           <code data-new-pairing-token className="mt-1 block break-all rounded-md bg-[#f8f9fa] px-3 py-2 text-xs">
             {revealed}
           </code>
-          <Button type="button" variant="outline" className="mt-2 rounded-full" onClick={() => void copyToken()}>
+          <Button type="button" variant="outline" className="mt-2 rounded-full" onClick={() => void copyToken(revealed)}>
             Copy
           </Button>
         </div>

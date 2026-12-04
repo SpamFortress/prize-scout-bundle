@@ -1,9 +1,9 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { DEFAULT_CHECKED, type Cost, type Order } from "@/app/design-preview/sample-data";
-import { addPracticeSearch, commitPracticeSearch, parkPracticeSearch, type FrequencyFilter, type MethodFilter, type PracticeOrder, type PracticeScope, type PracticeSearchGroup } from "@/app/design-preview/entries-sample";
-import { SAMPLE_RECEIPTS, type SampleReceipt } from "@/app/design-preview/profile-sample";
+import type { Cost, Order } from "@/app/design-preview/sample-data";
+import { appendPracticeSearch, clearPracticeSearch, parkPracticeSearch, removePracticeSearch, replacePracticeSearch, type EntrySample, type FrequencyFilter, type MethodFilter, type PracticeOrder, type PracticeScope, type PracticeSearchGroup } from "@/app/design-preview/entries-sample";
+import type { SampleReceipt } from "@/app/design-preview/profile-sample";
 import type { EntryLogRecord, PreparedContestHandoff } from "@/domain/entry-log";
 import type { Source } from "@/domain/types";
 import { RESULT_PAGE_SIZE } from "@/domain/match";
@@ -29,6 +29,12 @@ const EMPTY_FILTER = (): TabFilter => ({
 interface PracticeValue {
   checked: string[];
   setChecked: (next: string[] | ((current: string[]) => string[])) => void;
+  /** Contests saved from a real search. Empty until the user saves one. */
+  savedRows: EntrySample[];
+  setSavedRows: (next: EntrySample[] | ((current: EntrySample[]) => EntrySample[])) => void;
+  /** Contests the user confirmed they submitted. Empty until then. */
+  enteredRows: EntrySample[];
+  setEnteredRows: (next: EntrySample[] | ((current: EntrySample[]) => EntrySample[])) => void;
   note: string;
   setNote: (note: string) => void;
   sources: Source[];
@@ -39,8 +45,6 @@ interface PracticeValue {
   setOrder: (order: Order) => void;
   shown: number;
   setShown: (shown: number) => void;
-  entriesPinned: string[];
-  setEntriesPinned: (next: string[] | ((current: string[]) => string[])) => void;
   entriesMethod: MethodFilter;
   setEntriesMethod: (method: MethodFilter) => void;
   tabFilters: Record<PracticeScope, TabFilter>;
@@ -51,9 +55,13 @@ interface PracticeValue {
   homeAtFront: boolean;
   setHomeAtFront: (value: boolean) => void;
   homeGroups: PracticeSearchGroup[];
-  /** False when the query is blank. A blank search does not open the results layout. */
+  /** False when the query is blank. Search replaces every chip with this query. */
   commitHomeSearch: (query: string) => boolean;
+  /** Appends the typed query as another chip. A blank query does nothing. */
   addHomeSearch: () => void;
+  removeHomeSearch: (id: string) => void;
+  /** Drops every search chip and its results. Saved and Entries stay. */
+  clearHomeSearch: () => void;
   /** Clears the front editor and parks the open request. Stored requests and bookmarks stay. */
   prepareFront: () => void;
   /** Parks the open request without changing the editor. */
@@ -77,13 +85,14 @@ interface PracticeValue {
 const PracticeContext = createContext<PracticeValue | null>(null);
 
 export function PracticeProvider({ children }: { children: ReactNode }) {
-  const [checked, setChecked] = useState<string[]>(DEFAULT_CHECKED);
+  const [checked, setChecked] = useState<string[]>([]);
+  const [savedRows, setSavedRows] = useState<EntrySample[]>([]);
+  const [enteredRows, setEnteredRows] = useState<EntrySample[]>([]);
   const [note, setNote] = useState("Sample list only. These controls do not search or submit.");
   const [sources, setSources] = useState<Source[]>(["web", "x", "facebook", "instagram"]);
   const [cost, setCost] = useState<Cost>("all");
   const [order, setOrder] = useState<Order>("newest");
   const [shown, setShown] = useState(RESULT_PAGE_SIZE);
-  const [entriesPinned, setEntriesPinned] = useState<string[]>(["chair"]);
   const [entriesMethod, setEntriesMethod] = useState<MethodFilter>("all");
   const [tabFilters, setTabFilters] = useState<Record<PracticeScope, TabFilter>>({
     home: EMPTY_FILTER(),
@@ -98,11 +107,15 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
   const [enteredAt, setEnteredAt] = useState<Record<string, string>>({});
   const [entryLogs, setEntryLogs] = useState<EntryLogRecord[]>([]);
   const [preparedHandoffs, setPreparedHandoffs] = useState<PreparedContestHandoff[]>([]);
-  const [receipts, setReceipts] = useState<SampleReceipt[]>(SAMPLE_RECEIPTS);
+  const [receipts, setReceipts] = useState<SampleReceipt[]>([]);
   const value = useMemo<PracticeValue>(
     () => ({
       checked,
       setChecked,
+      savedRows,
+      setSavedRows,
+      enteredRows,
+      setEnteredRows,
       note,
       setNote,
       sources,
@@ -113,8 +126,6 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       setOrder,
       shown,
       setShown,
-      entriesPinned,
-      setEntriesPinned,
       entriesMethod,
       setEntriesMethod,
       tabFilters,
@@ -125,19 +136,26 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       setHomeAtFront,
       homeGroups,
       commitHomeSearch: (query) => {
-        const next = commitPracticeSearch(homeGroups, query, `sample-request-${homeSeq}`);
+        const next = replacePracticeSearch(query, `sample-request-${homeSeq}`);
         if (!next) return false;
-        if (next.length !== homeGroups.length) setHomeSeq((current) => current + 1);
+        setHomeSeq((current) => current + 1);
         setHomeGroups(next);
         setHomeDraft(query.trim());
         setHomeAtFront(false);
         return true;
       },
       addHomeSearch: () => {
-        const next = addPracticeSearch(homeGroups);
-        if (!next.cleared) return;
-        setHomeGroups(next.groups);
+        const next = appendPracticeSearch(homeGroups, homeDraft, `sample-request-${homeSeq}`);
+        if (!next || next.length === homeGroups.length) return;
+        setHomeSeq((current) => current + 1);
+        setHomeGroups(next);
         setHomeDraft("");
+      },
+      removeHomeSearch: (id) => setHomeGroups((current) => removePracticeSearch(current, id)),
+      clearHomeSearch: () => {
+        setHomeGroups(clearPracticeSearch());
+        setHomeDraft("");
+        setHomeAtFront(true);
       },
       prepareFront: () => {
         setHomeGroups((current) => parkPracticeSearch(current));
@@ -161,7 +179,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       setReceipts,
       confirmedEntryIds: [],
     }),
-    [checked, note, sources, cost, order, shown, entriesPinned, entriesMethod, tabFilters, homeDraft, homeAtFront, homeGroups, homeSeq, freeUsedIds, enteredAt, entryLogs, preparedHandoffs, receipts],
+    [checked, savedRows, enteredRows, note, sources, cost, order, shown, entriesMethod, tabFilters, homeDraft, homeAtFront, homeGroups, homeSeq, freeUsedIds, enteredAt, entryLogs, preparedHandoffs, receipts],
   );
   return <PracticeContext.Provider value={value}>{children}</PracticeContext.Provider>;
 }

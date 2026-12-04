@@ -2,7 +2,23 @@ import { daysUntil, type DueProof } from "./dates";
 import { assessEligibility, type EligibilityProfile } from "./eligibility";
 import { stableId, uniqueId } from "./ids";
 import { contestIsEntryReady } from "./normalize";
+import { PAID_DONATION_NOTE, pageHasPaidDonationOrOrder } from "./prefill";
 import type { Contest } from "./types";
+
+function contestBlocksPrefill(contest: Contest): boolean {
+  if (contest.entryCost === "paid" || contest.pageObservedPurchaseEntry || contest.restrictions.includes("purchase_required")) return true;
+  const facts = contest.rulesFacts;
+  const text = [
+    contest.title,
+    contest.shortDescription,
+    contest.pageObservedDetailedDescription ?? "",
+    contest.entryMethod,
+    facts?.eligibilityQuote ?? "",
+    facts?.frequencyQuote ?? "",
+    facts?.automationQuote ?? "",
+  ].join("\n");
+  return pageHasPaidDonationOrOrder(text);
+}
 
 export interface CheckpointRecord {
   checkpoint: "rules" | "automation";
@@ -178,6 +194,7 @@ export function runAutomationCheckpoint(entry: SelectedEntry, now: Date): Select
 }
 
 export function requestAutofill(entry: SelectedEntry, now: Date): { ok: true; entry: SelectedEntry } | { ok: false; error: string } {
+  if (contestBlocksPrefill(entry.contest)) return { ok: false, error: PAID_DONATION_NOTE };
   if (!entry.rules || entry.rules.status !== "pass") {
     return { ok: false, error: "Run the rule check first. Automatic fill was not requested." };
   }

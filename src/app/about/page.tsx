@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FORTRESS_CHAT_ASK } from "@/domain/chat";
 import { IDENTITY_CHAT_LABEL, IDENTITY_REMOVAL_ASK, IDENTITY_REMOVAL_GUIDANCE } from "@/domain/fortress";
 import { CleanupRow } from "@/components/cleanup-row";
@@ -6,11 +7,22 @@ import { CHAT_URL, PREVIEW_URL } from "@/domain/types";
 import { publicMeter } from "@/server/donation-store";
 import { OWNER_BROWSER_ID } from "@/server/user-scope";
 
+export const dynamic = "force-dynamic";
+
 export default async function AboutPage() {
   const meter = await publicMeter(OWNER_BROWSER_ID);
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-4 pt-20 pb-16 text-[#202124]">
       <h1 className="text-3xl font-normal">About</h1>
+      <p className="text-sm">
+        <Link href="/privacy" className="text-[#1a0dab] hover:underline">
+          Privacy
+        </Link>
+        {" · "}
+        <Link href="/terms" className="text-[#1a0dab] hover:underline">
+          Terms
+        </Link>
+      </p>
       <p>
         Prize Scout keeps a short list of official pages you ask it to fetch, and it can ask Prize Scout chat to search. The search box in this app does not search the public web.
       </p>
@@ -21,7 +33,7 @@ export default async function AboutPage() {
         <li>Fetch one official https page you name, and record a form or rules link only when that page contains them.</li>
         <li>Keep saved contests, saved searches, entries, and profile details in this tab only. Saving a contest is not an entry.</li>
         <li>Web search runs only when PRIZE_SCOUT_SEARCH_API_KEY is set to a Brave Search API subscription token. Without it, practice rows stay labeled samples. Listings are not invented.</li>
-        <li>Enter prefills a free form and stops. A bookmarklet types name, email, phone, address, and date of birth into the open page. You press the sponsor&apos;s Submit button. Prize Scout never clicks Submit, solves a captcha, rotates IPs, or scripts a follow. Name, phone, street, and birth date are not stored in Profile. Hosts that forbid automated access (Woobox, ShortStack) are opened only. A web page cannot type into another site by itself, and a filler cannot see a closed shadow root, a cross-origin iframe, or a captcha widget.</li>
+        <li>Enter prefills a free form and stops. It does not fill a page that has a donation, contribution, paid, purchase, or order path, even if a free method is also there. A bookmarklet types name, email, phone, address, and date of birth into the open page only in that free case. You press the sponsor&apos;s Submit button. Prize Scout never clicks Submit, solves a captcha, rotates IPs, or scripts a follow. Name, phone, street, and birth date are not stored in Profile. Hosts that forbid automated access (Woobox, ShortStack) are opened only. A web page cannot type into another site by itself, and a filler cannot see a closed shadow root, a cross-origin iframe, or a captcha widget.</li>
         <li>X, Facebook, and Instagram: this server has no login.</li>
         <li>Sponsor submission: off. No CAPTCHA solving. No win classifier.</li>
         <li>Mail provider: not connected. No inbox OAuth is configured.</li>

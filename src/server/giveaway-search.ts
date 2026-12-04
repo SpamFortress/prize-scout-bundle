@@ -6,11 +6,12 @@ import { rulesBodyIsPresent, rulesContentIsReal } from "@/domain/rules-facts";
 import { observeHtml } from "@/domain/interpret";
 import { contestEndDates, daysUntil, parseDueDate } from "@/domain/dates";
 import { missingPrizeTerms, prizeMissesBrand, productFamily, queryNamesFamily } from "@/domain/brand-categories";
-import { announcementCopy, contestCopy, hasEntryWidget, isAggregatorHost, isArticleOrGuide, isBrandCatalogPage, isCategoryListUrl, isListicleLead, lookalikeSponsorNote, mergeMarkers, newsArticleWithoutEntry, offTopicPage, prizeRelevance, qualifiesAsGiveaway, rulesClearShopDisqualification, substantiveRulesCount, sweepsCasinoNote, timeshareNote, tradeOnlyContest } from "@/domain/result-quality";
+import { announcementCopy, contestCopy, hasEntryWidget, isAggregatorHost, isArticleOrGuide, isBrandCatalogPage, isCategoryListUrl, isListicleLead, isNonEntryUrl, lookalikeSponsorNote, mergeMarkers, newsArticleWithoutEntry, offTopicPage, prizeRelevance, qualifiesAsGiveaway, rulesClearShopDisqualification, substantiveRulesCount, sweepsCasinoNote, timeshareNote, tradeOnlyContest } from "@/domain/result-quality";
 import { enterDestinationNote, isExcludedDirectorySource, isKnownPromotionHost, RULES_DISAGREE_NOTE, rulesAndEntryDisagree, sponsorIdentityNote } from "@/domain/verification-checks";
 import { adjustPaidLottery, adjustStorePurchase, dropReasonForFailure, emptyDropCounts, foreignOnlyCountry, isDictionaryResult, isGunQuery, isJunkResult, isNoReadHost, isObviousJunk, isPlatformMarketing, isPressCopy, isPressWire, isPromoIdeasResult, isRepublication, isShoppingResult, isShutdownHost, releaseId, searchQueries, type DropCounts } from "@/domain/search-yield";
 import type { Contest } from "@/domain/types";
 import { US_STATE_NAMES } from "@/domain/us-states";
+import { applyStatedEntryFacts } from "@/domain/contribution-path";
 import { applyWatchedSource, directoryBrowseRow, searchHitRow, toVerifiedPracticeRow, uncheckedNote, unfetchedWatchRow, type VerifiedPracticeRow } from "@/domain/verified-entry";
 import { checkOfficialPage, fetchPublicHtml, type CheckDeps } from "./check-page";
 
@@ -798,7 +799,8 @@ export async function searchVerifiedGiveaways(rawQuery: string, deps: LiveSearch
   const blockedHosts = new Set<string>();
   function blockedSponsorRow(url: string, title: string, snippet: string): VerifiedPracticeRow {
     const row = searchHitRow(url, title, snippet, "failed");
-    return { ...row, endIso: null, sponsorPageBlocked: true, rulesNote: uncheckedNote("This site blocked our check.", title, snippet) };
+    const blocked = { ...row, endIso: null, sponsorPageBlocked: true, rulesNote: uncheckedNote("This site blocked our check.", title, snippet) };
+    return applyStatedEntryFacts(blocked, `${title}\n${snippet}`, true);
   }
   let directoryFetches = 0;
   for (const item of directories) {
@@ -895,7 +897,10 @@ export async function searchVerifiedGiveaways(rawQuery: string, deps: LiveSearch
         dropCounts[reason] += 1;
         skipped.push({ url, reason: checked.message });
         const row = searchHitRow(url, title, snippet, "failed");
-        into(blocked ? { ...row, endIso: null, sponsorPageBlocked: true, rulesNote: uncheckedNote("This site blocked our check.", title, snippet) } : row);
+        const failed = blocked
+          ? applyStatedEntryFacts({ ...row, endIso: null, sponsorPageBlocked: true, rulesNote: uncheckedNote("This site blocked our check.", title, snippet) }, `${title}\n${snippet}`, true)
+          : row;
+        into(failed);
         return blocked;
       }
       const contest = adjustStorePurchase(adjustPaidLottery(checked.contest));
@@ -1094,7 +1099,8 @@ export async function searchVerifiedGiveaways(rawQuery: string, deps: LiveSearch
       const related = group !== "verified" && group !== "store" && (isAggregatorHost(url) || isCategoryListUrl(url) || isListicleLead(url, next.title) || editorial || copy || news || offTopicPage(url, next.title, visible) || isDirectoryListing(url));
       if (news) dropCounts.news += 1;
       const row = toVerifiedPracticeRow(next, rulesVerified && !skipRules, note, group, via);
-      into(applyWatchedSource({ ...row, lastChecked: deps.now().toISOString().slice(0, 10), needsChecking, placement: related ? "related" : "main", rulesScanSkipped: skipRules || row.rulesScanSkipped }));
+      const stated = applyStatedEntryFacts(applyWatchedSource({ ...row, lastChecked: deps.now().toISOString().slice(0, 10), needsChecking, placement: related ? "related" : "main", rulesScanSkipped: skipRules || row.rulesScanSkipped }), `${described} ${pageHtml.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ")}`, false);
+      into(stated);
       return false;
     } catch (error) {
       const name = error instanceof Error ? error.name : "Error";
@@ -1196,7 +1202,11 @@ export async function searchVerifiedGiveaways(rawQuery: string, deps: LiveSearch
   const prepared = absorbContestCopies(collapseSearchRows([...slots.filter((row): row is VerifiedPracticeRow => row !== null), ...extras].map((row) => closeWatchedIfDue(applyWatchedSource(row), deps.now()))));
   const region = deps.region ?? "US";
   const listed = capProductFamilies(collapseSharedRules(demoteSharedReleases(prepared)), query).filter((row) => keepForRegion(row, query, region));
-  const listings = rankSearchRows(listed, deps.now(), query).map((row) => ({ ...row, placement: row.placement ?? "main" }));
+  const listings = rankSearchRows(listed, deps.now(), query).map((row) => {
+    const demote = isAggregatorHost(row.url) || isNonEntryUrl(row.url) || /Entry form is not in the page HTML|This is a list of giveaways|not one contest/i.test(row.rulesNote);
+    const placement = demote ? "related" : (row.placement ?? "main");
+    return { ...row, placement };
+  });
   const buckets = {
     verified: listings.filter((row) => row.listingGroup === "verified" && !isPastEnd(row, deps.now())).length,
     paid: listings.filter((row) => row.listingGroup === "store" && !isPastEnd(row, deps.now())).length,

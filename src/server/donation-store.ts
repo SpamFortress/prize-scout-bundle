@@ -14,7 +14,7 @@ import {
   splitDonation,
   type SearchFunding,
 } from "@/domain/donations";
-import { dataDirectory, openDocumentStore, readFsDocument, writeFsDocument } from "./document-store";
+import { dataDirectory, openDocumentStore, readFsDocument, writeFsDocument, type DocumentStore } from "./document-store";
 import { userDocKey } from "./user-scope";
 
 const LEDGER_KEY = "donations";
@@ -54,6 +54,7 @@ interface Ledger {
   month: string;
   monthSpendUsd: number;
   monthCoveredUsd: number;
+  coveredDays?: Record<string, number>;
 }
 
 interface ClaimIndex {
@@ -353,6 +354,10 @@ export async function noteSearchSpend(now: Date, source: SearchFunding): Promise
     ledger.monthSpendUsd = Math.round((ledger.monthSpendUsd + cost) * 10000) / 10000;
     if (source === "bonus" || source === "pool") {
       ledger.monthCoveredUsd = Math.round((ledger.monthCoveredUsd + cost) * 10000) / 10000;
+      const day = capDay(now);
+      const covered = ledger.coveredDays ?? {};
+      covered[day] = (covered[day] ?? 0) + 1;
+      ledger.coveredDays = covered;
     }
     await writeRaw(LEDGER_KEY, JSON.stringify(ledger));
   });
@@ -365,6 +370,50 @@ export interface PublicMeter {
   claimCode: string;
   donationUrl: string;
   poolSearches: number;
+}
+
+export async function coveredSearchesOn(day: string): Promise<number> {
+  const ledger = parseLedger(await readRaw(LEDGER_KEY));
+  return ledger.coveredDays?.[day] ?? 0;
+}
+
+/** Adds earned bonus searches. Donor bonus spending is not capped per day. */
+export async function grantEarnedSearches(userId: string, count: number, now = new Date()): Promise<void> {
+  if (count < 1) return;
+  await withLock(async () => {
+    const bonus = await readBonus(userId);
+    addGrant(bonus, count, now);
+    await writeBonus(userId, bonus);
+  });
+}
+
+export async function revokeEarnedSearches(userId: string, count: number, now = new Date()): Promise<void> {
+  if (count < 1) return;
+  await withLock(async () => {
+    const bonus = await readBonus(userId);
+    let left = count;
+    const grants = liveGrants(bonus.grants, now);
+    for (const grant of grants) {
+      if (left < 1) break;
+      const take = Math.min(grant.remaining, left);
+      grant.remaining -= take;
+      left -= take;
+    }
+    bonus.grants = grants.filter((grant) => grant.remaining > 0);
+    await writeBonus(userId, bonus);
+  });
+}
+
+/** Bonus still available, and pool draws this browser can still take today. Does not spend them. */
+export async function extraSearchRoom(userId: string, day: string, now = new Date()): Promise<{ bonus: number; poolLeft: number }> {
+  const ledger = parseLedger(await readRaw(LEDGER_KEY));
+  rollMonth(ledger, monthKey(now));
+  const bonus = await readBonus(userId);
+  const remaining = bonusRemaining(bonus, now);
+  if (ceilingBlocksPool(ledger.monthSpendUsd, monthlyCeilingUsd())) return { bonus: remaining, poolLeft: 0 };
+  const used = bonus.poolDay === day ? bonus.poolUsed : 0;
+  const room = Math.max(0, poolDailyCap() - used);
+  return { bonus: remaining, poolLeft: Math.min(Math.max(0, ledger.poolSearches), room) };
 }
 
 export async function publicMeter(userId: string, now = new Date()): Promise<PublicMeter> {
@@ -405,6 +454,36 @@ export async function ownerDonationView(): Promise<{ donations: OwnerDonation[];
     monthSpendUsd: ledger.monthSpendUsd,
     monthCoveredUsd: ledger.monthCoveredUsd,
   };
+}
+
+/** Drops the browser link. The amount stays on the ledger. Claim codes for this id are removed. */
+export async function unlinkBrowserDonations(userId: string, store?: DocumentStore): Promise<void> {
+  return withLock(async () => {
+    const read = (key: string) => (store ? store.read(key) : readRaw(key));
+    const write = (key: string, value: string) => (store ? store.write(key, value) : writeRaw(key, value));
+    const claimsRaw = await read(CLAIM_KEY);
+    if (claimsRaw) {
+      let claims: ClaimIndex = { codes: {} };
+      try {
+        const parsed = JSON.parse(claimsRaw) as ClaimIndex;
+        claims = { codes: parsed.codes ?? {} };
+      } catch {
+        claims = { codes: {} };
+      }
+      for (const [code, owner] of Object.entries(claims.codes)) {
+        if (owner === userId) delete claims.codes[code];
+      }
+      await write(CLAIM_KEY, JSON.stringify(claims));
+    }
+    const ledgerRaw = await read(LEDGER_KEY);
+    if (ledgerRaw) {
+      const ledger = parseLedger(ledgerRaw);
+      for (const record of ledger.records) {
+        if (record.browserId === userId) record.browserId = null;
+      }
+      await write(LEDGER_KEY, JSON.stringify(ledger));
+    }
+  });
 }
 
 export function resetDonationsForTests(): void {

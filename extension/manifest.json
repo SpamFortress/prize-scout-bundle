@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Prize Scout",
-  "version": "0.2.2",
-  "description": "Check the sweepstakes page you opened. It does not search, submit, or prefill.",
+  "version": "0.2.3",
+  "description": "Check the sweepstakes page you opened. It does not search, submit, or prefill. Privacy policy: the /privacy page of the Prize Scout app.",
   "action": {
     "default_title": "Check this page",
     "default_popup": "popup.html"

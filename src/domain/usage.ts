@@ -9,6 +9,18 @@ export const DEFAULT_FREE_DAILY_CAP = 10;
 export const DEFAULT_CAP_TIMEZONE = "America/Boise";
 export const CAP_LINE = "You've used today's free searches. They reset at midnight.";
 
+/** Words shown in the search field. The total is free plus bonus. Pool searches do not add to that number; they only keep the label from saying out. */
+export function allowanceText(freeLeft: number, bonus: number, poolLeft: number): { text: string; tip: string; out: boolean } {
+  const free = Math.max(0, Math.floor(freeLeft));
+  const extra = Math.max(0, Math.floor(bonus));
+  const pool = Math.max(0, Math.floor(poolLeft));
+  if (free === 0 && extra === 0 && pool === 0) return { text: "Out of searches", tip: "", out: true };
+  const total = free + extra;
+  const text = total === 1 ? "1 search left" : `${total} searches left`;
+  const tip = extra > 0 ? `${free} free today · ${extra} bonus` : `${free} free today`;
+  return { text, tip, out: false };
+}
+
 /** Dollars of search cost that one dollar of tips covers. */
 export function searchesPerDollar(costPerRequestUsd: number): number {
   if (!(costPerRequestUsd > 0)) return 0;

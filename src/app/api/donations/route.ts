@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { meterLine } from "@/domain/donations";
 import { applyBrowserCookie, browserIdFromRequest } from "@/server/browser-id";
 import { claimDonations, publicMeter } from "@/server/donation-store";
+import { searchAllowance } from "@/server/usage-store";
 import { clientIp, rateLimit } from "@/server/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,7 @@ export async function GET(request: Request) {
   const limited = rateLimit({ id: identity.id, ip: clientIp(request) });
   if (!limited.ok) return NextResponse.json({ ok: false, message: limited.message }, { status: 429 });
   const meter = await publicMeter(identity.id);
+  const allowance = await searchAllowance(identity.id);
   const response = NextResponse.json({
     ok: true,
     line: meterLine(meter.coveredUsd, meter.budgetUsd),
@@ -19,8 +21,9 @@ export async function GET(request: Request) {
     budgetUsd: meter.budgetUsd,
     bonus: meter.bonus,
     claimCode: meter.claimCode,
-    donationUrl: meter.donationUrl || null,
+    donationUrl: meter.donationUrl || allowance.donationUrl,
     poolSearches: meter.poolSearches,
+    allowance,
   });
   return applyBrowserCookie(response, identity.sealed, request);
 }
