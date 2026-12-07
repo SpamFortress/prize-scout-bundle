@@ -326,6 +326,11 @@ export function foreignOnlyCountry(title: string, text: string): "UK" | "CA" | n
   return null;
 }
 
+/** Gleam, ViralSweep, Woobox, and the other hosted entry widgets. */
+export function isGiveawayPlatformHost(url: string): boolean {
+  return hostMatchesList(hostOf(url), PLATFORM_HOSTS);
+}
+
 /** A giveaway platform's own marketing page. A campaign URL is not one. */
 export function isPlatformMarketing(url: string): boolean {
   const host = hostOf(url);

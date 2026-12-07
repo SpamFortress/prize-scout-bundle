@@ -32,7 +32,7 @@ export default function PrivacyPage() {
       </p>
       <ul className="list-disc space-y-1 pl-5 text-sm text-[#3c4043]">
         <li>Search usage counts: how many searches ran, a hash of the browser id for the day, and which queries were already counted that day. The hash is not your email.</li>
-        <li>A same-day search cache: the listings returned for a query. It is dropped when the search-cap day changes. The day boundary is midnight Pacific.</li>
+        <li>A same-day search cache: the listings returned for a query. It is dropped when the search-cap day changes, and when the app build changes. The day boundary is midnight Pacific.</li>
         <li>Add-on checks: the page address, a snapshot of the page you checked, the note, and the end date the add-on read.</li>
         <li>The add-on pairing token for that browser, and the previous token after you rotate it.</li>
         <li>The server can also keep documents named saved, entries, and profile if a request sends them. The Profile screen in this app does not send them. Country, state, age, and the contest email on that screen stay in the open tab&apos;s memory only. They are not written to browser storage or the server by that screen.</li>

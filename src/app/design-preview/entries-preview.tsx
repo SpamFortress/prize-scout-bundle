@@ -38,6 +38,7 @@ import { applyLiveFilters, LIVE_SOURCES, OPEN_LIVE_FILTERS, type LiveFilterState
 import { checkFactLabels, COST_CHECK_HOWTO } from "@/config/results-view";
 import { bucketRows } from "@/config/results-view";
 import { hiddenFromDefaultResults } from "@/domain/result-visibility";
+import { mainListRank } from "@/domain/result-placement";
 import { CAP_RESET, PAUSE_LINE } from "@/domain/usage";
 import { FIXTURE_NO_NOTICE, FIXTURE_STATED_RULES, isViralSweepHost, savedRulesFromText, VIRALSWEEP_IP_WARNING } from "@/domain/rules-quotes";
 import { DonationMeter } from "@/components/donation-meter";
@@ -734,6 +735,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               onZoom={() => setSlide(0)}
               sort={tab?.order ?? "newest"}
               verifiedOnly={verifiedOnly}
+              rankResults
             />
           ) : null}
           {nextOffset !== null && !searchPaused ? (
@@ -1320,6 +1322,7 @@ function SearchResultLists({
   sort,
   verifiedOnly,
   showRulesQuotes = false,
+  rankResults = false,
 }: {
   items: EntrySample[];
   stateChoice: string;
@@ -1335,9 +1338,10 @@ function SearchResultLists({
   sort: "newest" | "oldest" | "ending-soonest" | "ending-latest";
   verifiedOnly: boolean;
   showRulesQuotes?: boolean;
+  rankResults?: boolean;
 }) {
   const buckets = bucketRows(items);
-  const bySort = (rows: EntrySample[]) => [...rows].sort((a, b) => comparePracticeOrder(a, b, sort));
+  const bySort = (rows: EntrySample[]) => [...rows].sort((a, b) => (rankResults ? mainListRank(a) - mainListRank(b) : 0) || comparePracticeOrder(a, b, sort));
   const primary = verifiedOnly ? bySort(buckets.main) : [...bySort(buckets.main), ...bySort(buckets.needsChecking)];
   const anyVerified = buckets.main.length > 0;
   const row = (item: EntrySample) => (

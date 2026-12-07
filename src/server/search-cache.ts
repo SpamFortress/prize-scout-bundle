@@ -1,5 +1,10 @@
+import { LIST_VERSION } from "@/domain/result-placement";
 import { dataDirectory, openDocumentStore, readFsDocument, writeFsDocument } from "./document-store";
 import { userDocKey } from "./user-scope";
+
+export function cacheBuildSha(): string {
+  return process.env.PRIZE_SCOUT_BUILD_SHA?.trim() || "local";
+}
 
 export interface CachedSearch {
   listings: unknown[];
@@ -8,6 +13,8 @@ export interface CachedSearch {
 
 interface CacheDocument {
   day: string;
+  build: string;
+  listVersion: string;
   queries: Record<string, CachedSearch>;
 }
 
@@ -32,14 +39,19 @@ async function writeRaw(key: string, value: string): Promise<void> {
   writeFsDocument(dataDirectory(), key, value);
 }
 
+function emptyCache(day: string): CacheDocument {
+  return { day, build: cacheBuildSha(), listVersion: LIST_VERSION, queries: {} };
+}
+
 function parseCache(raw: string | null, day: string): CacheDocument {
-  if (!raw) return { day, queries: {} };
+  const blank = emptyCache(day);
+  if (!raw) return blank;
   try {
     const parsed = JSON.parse(raw) as CacheDocument;
-    if (parsed.day !== day || !parsed.queries || typeof parsed.queries !== "object") return { day, queries: {} };
+    if (parsed.day !== day || parsed.build !== blank.build || parsed.listVersion !== blank.listVersion || !parsed.queries || typeof parsed.queries !== "object") return blank;
     return parsed;
   } catch {
-    return { day, queries: {} };
+    return blank;
   }
 }
 

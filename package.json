@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "reclassify": "vite-node --config vitest.config.ts scripts/reclassify-checks.ts",
+    "replay": "vite-node --config vitest.config.ts scripts/replay-search.ts",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "wrangler d1 migrations apply prize-scout --local --force && opennextjs-cloudflare preview",
     "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"

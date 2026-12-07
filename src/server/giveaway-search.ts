@@ -6,12 +6,13 @@ import { rulesBodyIsPresent, rulesContentIsReal } from "@/domain/rules-facts";
 import { observeHtml } from "@/domain/interpret";
 import { contestEndDates, daysUntil, parseDueDate } from "@/domain/dates";
 import { missingPrizeTerms, prizeMissesBrand, productFamily, queryNamesFamily } from "@/domain/brand-categories";
-import { announcementCopy, contestCopy, hasEntryWidget, isAggregatorHost, isArticleOrGuide, isBrandCatalogPage, isCategoryListUrl, isListicleLead, isNonEntryUrl, lookalikeSponsorNote, mergeMarkers, newsArticleWithoutEntry, offTopicPage, prizeRelevance, qualifiesAsGiveaway, rulesClearShopDisqualification, substantiveRulesCount, sweepsCasinoNote, timeshareNote, tradeOnlyContest } from "@/domain/result-quality";
+import { announcementCopy, contestCopy, hasEntryWidget, isAggregatorHost, isArticleOrGuide, isBrandCatalogPage, isCategoryListUrl, isListicleLead, lookalikeSponsorNote, mergeMarkers, newsArticleWithoutEntry, offTopicPage, prizeRelevance, qualifiesAsGiveaway, rulesClearShopDisqualification, substantiveRulesCount, sweepsCasinoNote, timeshareNote, tradeOnlyContest } from "@/domain/result-quality";
 import { enterDestinationNote, isExcludedDirectorySource, isKnownPromotionHost, RULES_DISAGREE_NOTE, rulesAndEntryDisagree, sponsorIdentityNote } from "@/domain/verification-checks";
 import { adjustPaidLottery, adjustStorePurchase, dropReasonForFailure, emptyDropCounts, foreignOnlyCountry, isDictionaryResult, isGunQuery, isJunkResult, isNoReadHost, isObviousJunk, isPlatformMarketing, isPressCopy, isPressWire, isPromoIdeasResult, isRepublication, isShoppingResult, isShutdownHost, releaseId, searchQueries, type DropCounts } from "@/domain/search-yield";
 import type { Contest } from "@/domain/types";
 import { US_STATE_NAMES } from "@/domain/us-states";
 import { applyStatedEntryFacts } from "@/domain/contribution-path";
+import { finalPlacement, mainListRank } from "@/domain/result-placement";
 import { savedRulesFromText } from "@/domain/rules-quotes";
 import { applyWatchedSource, directoryBrowseRow, searchHitRow, toVerifiedPracticeRow, uncheckedNote, unfetchedWatchRow, type VerifiedPracticeRow } from "@/domain/verified-entry";
 import { checkOfficialPage, fetchPublicHtml, type CheckDeps } from "./check-page";
@@ -519,8 +520,8 @@ export function rankSearchRows(rows: VerifiedPracticeRow[], now: Date, query = "
     return !rows.some((other, otherIndex) => otherIndex !== index && isOpenOfficial(other, now) && sameContest(other, row));
   });
   return visible
-    .map((row, index) => ({ row, index, tier: confidenceTier(row, now), relevance: prizeRelevance(query, row.title, row.prize) }))
-    .sort((left, right) => left.tier - right.tier || widgetRulesRank(left.row) - widgetRulesRank(right.row) || pressRank(left.row) - pressRank(right.row) || right.relevance - left.relevance || left.index - right.index)
+    .map((row, index) => ({ row, index, relevance: prizeRelevance(query, row.title, row.prize) }))
+    .sort((left, right) => mainListRank(left.row, now) - mainListRank(right.row, now) || confidenceTier(left.row, now) - confidenceTier(right.row, now) || widgetRulesRank(left.row) - widgetRulesRank(right.row) || pressRank(left.row) - pressRank(right.row) || right.relevance - left.relevance || left.index - right.index)
     .map((item) => item.row);
 }
 
@@ -1206,11 +1207,7 @@ export async function searchVerifiedGiveaways(rawQuery: string, deps: LiveSearch
   const prepared = absorbContestCopies(collapseSearchRows([...slots.filter((row): row is VerifiedPracticeRow => row !== null), ...extras].map((row) => closeWatchedIfDue(applyWatchedSource(row), deps.now()))));
   const region = deps.region ?? "US";
   const listed = capProductFamilies(collapseSharedRules(demoteSharedReleases(prepared)), query).filter((row) => keepForRegion(row, query, region));
-  const listings = rankSearchRows(listed, deps.now(), query).map((row) => {
-    const demote = isAggregatorHost(row.url) || isNonEntryUrl(row.url) || /Entry form is not in the page HTML|This is a list of giveaways|not one contest/i.test(row.rulesNote);
-    const placement = demote ? "related" : (row.placement ?? "main");
-    return { ...row, placement };
-  });
+  const listings = rankSearchRows(listed, deps.now(), query).map((row) => ({ ...row, placement: finalPlacement(row, deps.now()) }));
   const buckets = {
     verified: listings.filter((row) => row.listingGroup === "verified" && !isPastEnd(row, deps.now())).length,
     paid: listings.filter((row) => row.listingGroup === "store" && !isPastEnd(row, deps.now())).length,

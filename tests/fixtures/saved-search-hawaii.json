@@ -1,0 +1,115 @@
+{
+  "query": "hawaii gaming pc",
+  "now": "2026-12-07T18:00:00.000Z",
+  "listings": [
+    {
+      "url": "https://www.forbes.com/sites/example/2025/06/01/summer-trip-contests",
+      "title": "7 Contests For Free Summer Trips To Orlando, Hawaii And The Caribbean",
+      "snippet": "A 2025 list of trip contests.",
+      "prize": "Not stated",
+      "endIso": null,
+      "listingGroup": "check",
+      "rulesNote": "This is a list of giveaways, not one entry."
+    },
+    {
+      "url": "https://gleam.io/maui2025/win-a-trip",
+      "title": "Win a Trip to Maui 2025",
+      "snippet": "Enter to win a trip to Maui.",
+      "prize": "Not stated",
+      "endIso": null,
+      "listingGroup": "check",
+      "rulesNote": "Check the page."
+    },
+    {
+      "url": "https://app.viralsweep.com/sweeps/bare",
+      "title": "Sweepstakes",
+      "snippet": "Hosted entry page.",
+      "prize": "Not stated",
+      "endIso": null,
+      "listingGroup": "check",
+      "rulesNote": "Check the page. This site blocked our check."
+    },
+    {
+      "url": "https://www.freestufftimes.com/win-a-dream-trip-to-hawaii",
+      "title": "WIN A DREAM TRIP TO HAWAII",
+      "snippet": "Contest listing.",
+      "prize": "Not stated",
+      "endIso": null,
+      "listingGroup": "check",
+      "rulesNote": "Directory listing."
+    },
+    {
+      "url": "https://skytechgaming.com/us-giveaways",
+      "title": "Skytech Gaming Giveaways",
+      "snippet": "Shop gaming PCs and browse the store giveaway hub.",
+      "prize": "Not stated",
+      "endIso": null,
+      "listingGroup": "check",
+      "rulesNote": "Store giveaway hub."
+    },
+    {
+      "url": "https://globalpcgiveaway.com/pc-giveaways",
+      "title": "PC Giveaways: Win a Free Gaming PC on December 2026",
+      "snippet": "A hub of gaming PC giveaways.",
+      "prize": "Not stated",
+      "endIso": null,
+      "listingGroup": "check",
+      "rulesNote": "Contest listing hub."
+    },
+    {
+      "url": "https://buildmethat.com/giveaway",
+      "title": "Best Latest Real Gaming PC Giveaways",
+      "snippet": "One custom gaming PC. The page states an end date.",
+      "prize": "A custom gaming PC",
+      "endIso": "2027-01-01",
+      "listingGroup": "check",
+      "rulesNote": "The official page was fetched."
+    },
+    {
+      "url": "https://www.honda.com/generator-sweepstakes",
+      "title": "Honda EU2200i Generator Sweepstakes",
+      "snippet": "Official rules. No purchase necessary. Ends June 1, 2027.",
+      "prize": "Honda EU2200i generator",
+      "endIso": "2027-06-01",
+      "listingGroup": "verified",
+      "rulesNote": "The official page was fetched."
+    },
+    {
+      "url": "https://gleam.io/g4n7/honda-generator",
+      "title": "Win a Honda EU2200i Generator",
+      "snippet": "Enter to win a Honda EU2200i generator.",
+      "prize": "Honda EU2200i generator",
+      "endIso": "2027-03-01",
+      "listingGroup": "check",
+      "rulesNote": "The official page was fetched."
+    },
+    {
+      "url": "https://example.com/current-generator-sweepstakes",
+      "title": "Current Generator Sweepstakes",
+      "snippet": "Ends January 1, 2025.",
+      "prize": "A generator",
+      "endIso": null,
+      "listingGroup": "check",
+      "rulesNote": "End date needs checking."
+    },
+    {
+      "url": "https://www.nraexample.org/truck",
+      "title": "Truck contribution sweepstakes",
+      "snippet": "A contribution form and a free mail-in.",
+      "prize": "A truck",
+      "endIso": "2027-05-01",
+      "listingGroup": "verified",
+      "rulesNote": "Donation path. No contribution required.",
+      "freeMethodLabel": "No contribution required"
+    },
+    {
+      "url": "https://example.com/old-contest",
+      "title": "Closed official contest",
+      "snippet": "The page itself says the contest is over.",
+      "prize": "A camera",
+      "endIso": "2026-01-01",
+      "listingGroup": "check",
+      "rulesNote": "This contest has ended."
+    }
+  ]
+}

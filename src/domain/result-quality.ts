@@ -459,6 +459,7 @@ export function announcementCopy(url: string, title: string, text: string, html:
 /** A number of contests, not a trip length, a number of days, a mileage amount, or a dollar amount. */
 export function isCountOfContests(title: string): boolean {
   if (/\b\d+\s*-?\s*days?\s+of\b|\b\d+\s*-day\b|\bmiles?\b|\b1000000\b|\b1,000,000\b|\$\s?\d/i.test(title)) return false;
+  if (/\b\d{1,3}\s+(?:giveaways|sweepstakes|contests)\b/i.test(title)) return true;
   const match = /(?:^|[^$\d,])(\d{1,3})\s+([A-Za-z]+)\s+(?:giveaways|sweepstakes|contests)\b/i.exec(title);
   if (!match) return false;
   return !/^(?:day|days|mile|miles)$/i.test(match[2]);
@@ -512,6 +513,8 @@ const AGGREGATOR_HOSTS = [
   "giveawaylisting.com",
   "allcargiveaways.com",
   "giveawaycars.com",
+  "freestufftimes.com",
+  "globalpcgiveaway.com",
 ];
 
 /** A legal, blog, or nominate page is not an entry form. */
