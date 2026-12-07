@@ -8,6 +8,7 @@ import { US_STATES } from "./geo";
 import { rulesContentIsReal } from "./rules-facts";
 import type { EntryClock, RulesZone } from "./entry-clock";
 import { FREE_METHOD_LABEL, type ListingLabel } from "./search-yield";
+import type { SavedRulesLines } from "./rules-quotes";
 import type { Contest, MailAmoe, RulesFacts, Source } from "./types";
 
 export interface VerifiedPracticeRow {
@@ -85,6 +86,8 @@ export interface VerifiedPracticeRow {
   instantWin: boolean;
   /** Calendar date this sponsor page was fetched. Absent when the page was not opened. */
   lastChecked?: string | null;
+  /** Verbatim rules sentences read with this row. Missing sentences stay "Not stated in rules". */
+  savedRules?: SavedRulesLines;
 }
 
 function stateName(code: string): string {

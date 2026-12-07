@@ -15,7 +15,8 @@ import {
   searchGate,
   sumSearches,
   utcDay,
-  capDay,
+  capTimeZone,
+  activeCapDay,
   allowanceText,
   donationUrl,
   DEFAULT_FREE_DAILY_CAP,
@@ -68,13 +69,14 @@ async function readUsageText(): Promise<string | null> {
 export async function readUsage(): Promise<UsageSnapshot> {
   try {
     const text = await readUsageText();
-    if (!text) return emptyUsage(randomBytes(16).toString("hex"));
+    if (!text) return { ...emptyUsage(randomBytes(16).toString("hex")), capTimeZone: capTimeZone() };
     const parsed = JSON.parse(text) as UsageSnapshot;
     if (!parsed || typeof parsed !== "object" || typeof parsed.salt !== "string") return emptyUsage(randomBytes(16).toString("hex"));
     return {
       ...emptyUsage(parsed.salt),
       ...parsed,
       days: parsed.days ?? {},
+      capTimeZone: typeof parsed.capTimeZone === "string" ? parsed.capTimeZone : undefined,
     };
   } catch {
     return emptyUsage(randomBytes(16).toString("hex"));
@@ -139,7 +141,7 @@ export interface UsageSummary {
 }
 
 export function summarize(snapshot: UsageSnapshot, now: Date): UsageSummary {
-  const day = capDay(now);
+  const day = activeCapDay(now, snapshot.capTimeZone).day;
   const week = daysInRange(day, 7);
   const today = snapshot.days[day];
   const starting = effectiveStartingCredit(snapshot);
@@ -187,6 +189,8 @@ export interface RecordResult {
   visitorHash: string;
   /** Brave calls already counted for this visitor today, including this search when it was allowed. */
   visitorSearches: number;
+  /** Cap-day key used for this decision. The search cache must use the same key. */
+  day: string;
 }
 
 /** Decides whether this visitor may spend a Brave credit, and records the search when they may. */
@@ -194,18 +198,24 @@ export async function beginSearch(input: { anonId: string; hasKey: boolean; now?
   const now = input.now ?? new Date();
   return withLock(async () => {
     const current = await readUsage();
-    const day = capDay(now);
-    const visitorHash = dailyVisitorHash(input.anonId, day, current.salt);
+    const active = activeCapDay(now, current.capTimeZone);
+    const day = active.day;
+    let snapshot = current;
+    if (active.migrated) {
+      snapshot = { ...current, capTimeZone: active.zone };
+      await writeUsage(snapshot);
+    }
+    const visitorHash = dailyVisitorHash(input.anonId, day, snapshot.salt);
     const query = input.query?.trim() ?? "";
     const offset = input.offset ?? 0;
     const saved = query ? await readSearchCache(input.anonId, day, query, offset) : null;
-    const todayTotal = current.days[day]?.searches ?? 0;
+    const todayTotal = snapshot.days[day]?.searches ?? 0;
     const gate = searchGate({
       hasKey: input.hasKey,
       startingCreditUsd: effectiveStartingCredit(current),
-      braveRequests: current.allTimeBraveRequests,
+      braveRequests: snapshot.allTimeBraveRequests,
       costPerRequestUsd: effectiveCost(current),
-      searchesByVisitor: visitorSearchesOn(current, day, visitorHash),
+      searchesByVisitor: visitorSearchesOn(snapshot, day, visitorHash),
       cap: dailyCap(),
       globalToday: todayTotal,
       globalCap: globalDailyCap(),
@@ -218,26 +228,27 @@ export async function beginSearch(input: { anonId: string; hasKey: boolean; now?
         reason: "cached",
         listings: saved.listings,
         nextOffset: saved.nextOffset,
-        summary: summarize(current, now),
+        summary: summarize(snapshot, now),
         visitorHash,
-        visitorSearches: visitorSearchesOn(current, day, visitorHash),
+        visitorSearches: visitorSearchesOn(snapshot, day, visitorHash),
+        day,
       };
     }
-    const freeLeft = visitorSearchesOn(current, day, visitorHash) < dailyCap();
+    const freeLeft = visitorSearchesOn(snapshot, day, visitorHash) < dailyCap();
     if (!freeLeft && gate.reason === "cap" && input.hasKey) {
       const extra = await drawExtraSearch(input.anonId, day, now);
       if (extra) {
-        const next = recordAllowedSearch(current, day, visitorHash, true);
+        const next = recordAllowedSearch(snapshot, day, visitorHash, true);
         await writeUsage(next);
-        await noteSearchSpend(now, extra);
-        return { paused: false, reason: extra, summary: summarize(next, now), visitorHash, visitorSearches: visitorSearchesOn(next, day, visitorHash) };
+        await noteSearchSpend(now, extra, day);
+        return { paused: false, reason: extra, summary: summarize(next, now), visitorHash, visitorSearches: visitorSearchesOn(next, day, visitorHash), day };
       }
     }
-    if (gate.paused) return { paused: true, reason: gate.reason, summary: summarize(current, now), visitorHash, visitorSearches: visitorSearchesOn(current, day, visitorHash) };
-    const next = recordAllowedSearch(current, day, visitorHash, true);
+    if (gate.paused) return { paused: true, reason: gate.reason, summary: summarize(snapshot, now), visitorHash, visitorSearches: visitorSearchesOn(snapshot, day, visitorHash), day };
+    const next = recordAllowedSearch(snapshot, day, visitorHash, true);
     await writeUsage(next);
-    await noteSearchSpend(now, "free");
-    return { paused: false, reason: "free", summary: summarize(next, now), visitorHash, visitorSearches: visitorSearchesOn(next, day, visitorHash) };
+    await noteSearchSpend(now, "free", day);
+    return { paused: false, reason: "free", summary: summarize(next, now), visitorHash, visitorSearches: visitorSearchesOn(next, day, visitorHash), day };
   });
 }
 
@@ -292,7 +303,7 @@ export interface SearchAllowance {
 /** Free searches left today, plus bonus and pool this browser can still use. */
 export async function searchAllowance(userId: string, now = new Date()): Promise<SearchAllowance> {
   const snapshot = await readUsage();
-  const day = capDay(now);
+  const day = activeCapDay(now, snapshot.capTimeZone).day;
   const used = visitorSearchesOn(snapshot, day, dailyVisitorHash(userId, day, snapshot.salt));
   const freeLeft = Math.max(0, dailyCap() - used);
   const extra = await extraSearchRoom(userId, day, now);

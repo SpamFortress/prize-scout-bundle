@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { CAP_LINE, PAUSE_LINE, capDay, donationUrl } from "@/domain/usage";
+import { CAP_LINE, PAUSE_LINE, donationUrl } from "@/domain/usage";
 import { braveCallBudget } from "@/domain/search-yield";
 import { SEARCH_API_KEY_ENV, searchVerifiedGiveaways } from "@/server/giveaway-search";
 import { lookupPublic } from "@/server/check-page";
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
     }
     if (process.env.PRIZE_SCOUT_SEARCH_DRY_RUN === "1") {
       const listings = await withAgreed([{ url: `https://example.com/dry?q=${encodeURIComponent(query.trim().toLowerCase())}`, title: query.trim(), listingGroup: "check" }]);
-      await writeSearchCache(identity.id, capDay(new Date()), query, { listings, nextOffset: null }, offset);
+      await writeSearchCache(identity.id, gate.day, query, { listings, nextOffset: null }, offset);
       return withBrowser(NextResponse.json({ ok: true, paused: false, listings, submitted: false, dryRun: true, funded: gate.reason, allowance }), request, identity.sealed);
     }
     const wanted = braveCallBudget(query, offset);
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     });
     if (result.braveCalls > 1) await addBraveRequests(result.braveCalls - 1);
     const blocked = result.httpStatus === 401 || result.httpStatus === 402 || result.httpStatus === 403 || result.httpStatus === 429;
-    if (!blocked) await writeSearchCache(identity.id, capDay(new Date()), query, { listings: result.listings, nextOffset: result.nextOffset }, offset);
+    if (!blocked) await writeSearchCache(identity.id, gate.day, query, { listings: result.listings, nextOffset: result.nextOffset }, offset);
     if (gate.summary.low) await maybeAlertLowCredit(gate.summary);
     return withBrowser(
       NextResponse.json({

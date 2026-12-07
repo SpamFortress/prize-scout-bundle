@@ -6,8 +6,11 @@ export const DEFAULT_COST_USD = 0.005;
 export const DEFAULT_LOW_CREDIT_USD = 2;
 export const DEFAULT_DAILY_CAP = 25;
 export const DEFAULT_FREE_DAILY_CAP = 10;
-export const DEFAULT_CAP_TIMEZONE = "America/Boise";
-export const CAP_LINE = "You've used today's free searches. They reset at midnight.";
+export const DEFAULT_CAP_TIMEZONE = "America/Los_Angeles";
+/** Zone used by usage files written before the Pacific switch. */
+export const LEGACY_CAP_TIMEZONE = "America/Boise";
+export const CAP_RESET = "Resets at midnight Pacific.";
+export const CAP_LINE = "You've used today's free searches. They reset at midnight Pacific.";
 
 /** Words shown in the search field. The total is free plus bonus. Pool searches do not add to that number; they only keep the label from saying out. */
 export function allowanceText(freeLeft: number, bonus: number, poolLeft: number): { text: string; tip: string; out: boolean } {
@@ -87,6 +90,8 @@ export interface UsageSnapshot {
   days: Record<string, DayUsage>;
   /** Queries already sent upstream, keyed by cap-day then visitor hash. Repeats are not counted. */
   served?: Record<string, Record<string, string[]>>;
+  /** Zone that named the day keys. Missing means America/Boise, from before the Pacific switch. */
+  capTimeZone?: string;
 }
 
 export function emptyUsage(salt: string): UsageSnapshot {
@@ -107,11 +112,27 @@ export function capTimeZone(): string {
   return process.env.PRIZE_SCOUT_CAP_TIMEZONE?.trim() || DEFAULT_CAP_TIMEZONE;
 }
 
-/** Calendar date in the cap zone. The default zone is America/Boise. */
+/** Calendar date in the cap zone. The default zone is America/Los_Angeles. */
 export function capDay(now: Date, timeZone = capTimeZone()): string {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
   const read = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   return `${read("year")}-${read("month")}-${read("day")}`;
+}
+
+/**
+ * Day key for a usage file. A file with no zone is still on Boise.
+ * While Boise and Pacific name different dates, the in-progress Boise key is kept
+ * so that hour neither grants a second 10 nor drops searches already counted.
+ * Once both zones name the same date, the file moves to Pacific and later resets follow Pacific midnight.
+ */
+export function activeCapDay(now: Date, recordedZone?: string | null): { day: string; zone: string; migrated: boolean } {
+  const target = capTimeZone();
+  const recorded = recordedZone?.trim() || LEGACY_CAP_TIMEZONE;
+  if (recorded === target) return { day: capDay(now, target), zone: target, migrated: false };
+  const oldDay = capDay(now, recorded);
+  const newDay = capDay(now, target);
+  if (oldDay === newDay) return { day: newDay, zone: target, migrated: true };
+  return { day: oldDay, zone: recorded, migrated: false };
 }
 
 export function donationUrl(): string {

@@ -38,7 +38,8 @@ import { applyLiveFilters, LIVE_SOURCES, OPEN_LIVE_FILTERS, type LiveFilterState
 import { checkFactLabels, COST_CHECK_HOWTO } from "@/config/results-view";
 import { bucketRows } from "@/config/results-view";
 import { hiddenFromDefaultResults } from "@/domain/result-visibility";
-import { PAUSE_LINE } from "@/domain/usage";
+import { CAP_RESET, PAUSE_LINE } from "@/domain/usage";
+import { FIXTURE_NO_NOTICE, FIXTURE_STATED_RULES, isViralSweepHost, savedRulesFromText, VIRALSWEEP_IP_WARNING } from "@/domain/rules-quotes";
 import { DonationMeter } from "@/components/donation-meter";
 import { mailCardLayoutFixture } from "@/domain/rules-facts";
 import type { VerifiedPracticeRow } from "@/domain/verified-entry";
@@ -189,6 +190,42 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   const otherRows = visible;
   const open = catalog.find((item) => item.id === openId) ?? null;
   const mail = catalog.find((item) => item.id === mailId) ?? null;
+
+  const fixtureSeeded = useRef(false);
+  useEffect(() => {
+    if (fixtureSeeded.current || !practice) return;
+    const fixture = new URLSearchParams(window.location.search).get("fixture");
+    if (fixture === "cap") {
+      fixtureSeeded.current = true;
+      setAllowance({ text: "8 searches left", tip: "8 free today", out: false, donationUrl: null });
+      return;
+    }
+    if (fixture !== "rules" || scope !== "entries") return;
+    fixtureSeeded.current = true;
+    const readAt = "2026-12-07T17:00:00.000Z";
+    const base = ENTRY_SAMPLES[0];
+    const stated = savedRulesFromText(FIXTURE_STATED_RULES, readAt, "https://rules.example/fixture-rules");
+    const missing = savedRulesFromText(FIXTURE_NO_NOTICE, readAt, "https://rules.example/fixture-no-notice");
+    const row = (id: string, title: string, url: string, rulesUrl: string, savedRules: typeof stated): EntrySample => ({
+      ...base,
+      id,
+      title,
+      url,
+      rulesUrl,
+      savedRules,
+      tracked: true,
+      liveVerified: false,
+      listingGroup: "verified",
+      eligibility: "United States, 18+",
+      history: ["Fixture only. Not a submitted contest."],
+      prize: "Fixture text. Not a prize.",
+    });
+    practice.setEnteredRows([
+      row("fixture-stated", "Rules fixture — how often, notice, and claim", "https://example.com/fixture-stated", stated.rulesUrl ?? "", stated),
+      row("fixture-notice", "Rules fixture — notification not stated", "https://example.com/fixture-notice", missing.rulesUrl ?? "", missing),
+      row("fixture-viral", "Fixture hosted on ViralSweep", "https://app.viralsweep.com/sweeps/fixture", "https://app.viralsweep.com/rules/fixture", stated),
+    ]);
+  }, [practice, scope]);
 
   useEffect(() => {
     if (!openId || !affordFocus) return;
@@ -637,6 +674,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
               onZoom={() => setSlide(0)}
               sort={tab.order}
               verifiedOnly={false}
+              showRulesQuotes={scope === "entries"}
             />
           )}
         </div>
@@ -785,7 +823,7 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
                   {cautionForUrl(open.url, profileState)}
                 </p>
               ) : null}
-              <section data-rules-reading="yes">
+              <section data-rules-reading="yes" data-eligibility-panel="yes">
                 <h3 className="text-base font-medium text-[#202124]">Rules reading</h3>
                 <dl className="mt-1 grid gap-1 text-sm leading-6">
                   {rulesReading(open).map((line) => (
@@ -795,6 +833,9 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
                     </div>
                   ))}
                 </dl>
+                {isViralSweepHost(open.url) || isViralSweepHost(open.rulesUrl) ? (
+                  <p data-viralsweep-warning="yes" className="mt-2 text-sm leading-6 text-[#8a4b08]">{VIRALSWEEP_IP_WARNING}</p>
+                ) : null}
               </section>
               <details>
                 <summary className="cursor-pointer text-sm font-medium text-[#202124]">Entry history</summary>
@@ -932,9 +973,10 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
                 });
                 if (saved.ok) {
                   const handoff = prepareContestHandoff(saved.record, new Date(), prefillTarget.winnerNotice?.days ?? ASSUMED_NOTICE_DAYS);
+                  const savedRules = prefillTarget.savedRules ?? savedRulesFromText("", new Date().toISOString(), prefillTarget.rulesUrl ?? null);
                   if (practice) {
                   practice.rememberEntry(saved.record, handoff);
-                  practice.setEnteredRows((current) => (current.some((row) => row.id === prefillTarget.id) ? current : [{ ...prefillTarget, tracked: true }, ...current]));
+                  practice.setEnteredRows((current) => (current.some((row) => row.id === prefillTarget.id) ? current : [{ ...prefillTarget, tracked: true, savedRules }, ...current]));
                 }
                   else {
                     setLocalLogs((current) => [...current, saved.record]);
@@ -1277,6 +1319,7 @@ function SearchResultLists({
   onZoom,
   sort,
   verifiedOnly,
+  showRulesQuotes = false,
 }: {
   items: EntrySample[];
   stateChoice: string;
@@ -1291,6 +1334,7 @@ function SearchResultLists({
   onZoom: () => void;
   sort: "newest" | "oldest" | "ending-soonest" | "ending-latest";
   verifiedOnly: boolean;
+  showRulesQuotes?: boolean;
 }) {
   const buckets = bucketRows(items);
   const bySort = (rows: EntrySample[]) => [...rows].sort((a, b) => comparePracticeOrder(a, b, sort));
@@ -1312,6 +1356,7 @@ function SearchResultLists({
       onCompare={onCompare}
       onMail={() => onMail(item.id)}
       onZoom={onZoom}
+      showRulesQuotes={showRulesQuotes}
     />
   );
   return (
@@ -1351,7 +1396,7 @@ function SearchAllowanceMark({ allowance }: { allowance: AllowanceView | null })
       </span>
     );
   }
-  const shown = open && allowance.tip.length > 0;
+  const shown = open;
   return (
     <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center" data-search-allowance="yes">
       <span
@@ -1383,8 +1428,9 @@ function SearchAllowanceMark({ allowance }: { allowance: AllowanceView | null })
           {allowance.text}
         </button>
         {shown ? (
-          <span id={describedBy} role="tooltip" data-allowance-tooltip="yes" className="absolute bottom-full right-0 z-20 mb-2 whitespace-nowrap rounded-md border border-[#dadce0] bg-white px-2 py-1 text-left text-xs text-[#3c4043] shadow-sm">
-            {allowance.tip}
+          <span id={describedBy} role="tooltip" data-allowance-tooltip="yes" className="absolute bottom-full right-0 z-20 mb-2 w-max max-w-xs rounded-md border border-[#dadce0] bg-white px-2 py-1 text-left text-xs text-[#3c4043] shadow-sm">
+            {allowance.tip ? <span className="block">{allowance.tip}</span> : null}
+            <span className="block" data-cap-reset="yes">{CAP_RESET}</span>
           </span>
         ) : null}
       </span>
@@ -1469,6 +1515,7 @@ function EntrySampleRow({
   onZoom,
   stateChoice,
   showCalendar = false,
+  showRulesQuotes = false,
 }: {
   item: EntrySample;
   shared?: boolean;
@@ -1484,6 +1531,7 @@ function EntrySampleRow({
   onCompare: () => void;
   onMail: () => void;
   onZoom?: () => void;
+  showRulesQuotes?: boolean;
 }) {
   const dates = endLines(item.end, item.liveVerified === true);
   const hover = useRef<number | null>(null);
@@ -1666,6 +1714,14 @@ function EntrySampleRow({
         <p data-tax-estimate className="col-span-full text-right text-[11px] leading-4 text-[#3c4043]" title={tax.detail}>
           {tax.short}
         </p>
+      ) : null}
+      {showRulesQuotes && item.savedRules ? (
+        <section data-saved-rules="yes" className="col-span-full text-xs leading-5 text-[#3c4043]">
+          <p>How often you can enter: {item.savedRules.entryFrequency}</p>
+          <p>When and how winners are notified: {item.savedRules.winnerNotice}</p>
+          <p>Claim or response deadline: {item.savedRules.claimDeadline}</p>
+          <p>Read {item.savedRules.readAt}{item.savedRules.rulesUrl ? ` from ${item.savedRules.rulesUrl}` : ""}</p>
+        </section>
       ) : null}
     </article>
   );

@@ -346,7 +346,7 @@ export async function drawExtraSearch(userId: string, day: string, now = new Dat
   });
 }
 
-export async function noteSearchSpend(now: Date, source: SearchFunding): Promise<void> {
+export async function noteSearchSpend(now: Date, source: SearchFunding, capDayKey?: string): Promise<void> {
   const cost = costPerSearchUsd();
   await withLock(async () => {
     const ledger = parseLedger(await readRaw(LEDGER_KEY));
@@ -354,7 +354,7 @@ export async function noteSearchSpend(now: Date, source: SearchFunding): Promise
     ledger.monthSpendUsd = Math.round((ledger.monthSpendUsd + cost) * 10000) / 10000;
     if (source === "bonus" || source === "pool") {
       ledger.monthCoveredUsd = Math.round((ledger.monthCoveredUsd + cost) * 10000) / 10000;
-      const day = capDay(now);
+      const day = capDayKey ?? capDay(now);
       const covered = ledger.coveredDays ?? {};
       covered[day] = (covered[day] ?? 0) + 1;
       ledger.coveredDays = covered;

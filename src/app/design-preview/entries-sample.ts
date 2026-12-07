@@ -1,4 +1,5 @@
 import { formatAddonEnd } from "@/domain/dates";
+import type { SavedRulesLines } from "@/domain/rules-quotes";
 import type { EntryClock, RulesZone } from "@/domain/entry-clock";
 import { entryHostPolicy, pageHasPaidDonationOrOrder, PAID_DONATION_NOTE } from "@/domain/prefill";
 import type { MailAmoe } from "@/domain/types";
@@ -105,6 +106,8 @@ export interface EntrySample {
   needsChecking?: Array<"endDate" | "freeEntry" | "eligibility" | "entryMethod">;
   /** Add-on build that checked this row, when the popup sent one. */
   addonVersion?: string;
+  /** Verbatim rules sentences stored when this entry was recorded. */
+  savedRules?: SavedRulesLines;
 }
 
 export const ENTRY_SAMPLES: EntrySample[] = [
@@ -540,6 +543,7 @@ export function sampleFromSearchListing(row: Partial<VerifiedPracticeRow> & { ur
     instantWin: row.instantWin ?? false,
     lastChecked: row.lastChecked ?? null,
     placement: row.placement ?? "main",
+    savedRules: row.savedRules,
   });
 }
 
@@ -602,6 +606,7 @@ export function sampleFromVerified(row: VerifiedPracticeRow): EntrySample {
     rulesNote: row.rulesNote,
     needsChecking: row.needsChecking,
     lastChecked: row.lastChecked ?? null,
+    savedRules: row.savedRules,
     mailCard: row.mailCard,
     arvUsd: row.arvUsd,
     arvKind: row.arvUsd !== null ? "verified" : undefined,

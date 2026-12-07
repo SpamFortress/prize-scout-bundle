@@ -12,6 +12,7 @@ import { adjustPaidLottery, adjustStorePurchase, dropReasonForFailure, emptyDrop
 import type { Contest } from "@/domain/types";
 import { US_STATE_NAMES } from "@/domain/us-states";
 import { applyStatedEntryFacts } from "@/domain/contribution-path";
+import { savedRulesFromText } from "@/domain/rules-quotes";
 import { applyWatchedSource, directoryBrowseRow, searchHitRow, toVerifiedPracticeRow, uncheckedNote, unfetchedWatchRow, type VerifiedPracticeRow } from "@/domain/verified-entry";
 import { checkOfficialPage, fetchPublicHtml, type CheckDeps } from "./check-page";
 
@@ -936,6 +937,8 @@ export async function searchVerifiedGiveaways(rawQuery: string, deps: LiveSearch
         next = adjustStorePurchase(adjustPaidLottery(ruled.contest));
         rulesVerified = ruled.rulesVerified;
         note = ruled.rulesNote;
+        fetchedRulesText = ruled.rulesText;
+        fetchedRulesTitle = ruled.rulesTitle;
       } else if (next.rulesUrl && (isStoreRulesPath(next.rulesUrl) && hostOf(next.rulesUrl) === hostOf(url) ? fetchAttempts < MAX_PAGES : secondaryFetches < MAX_RULES_FETCHES)) {
         if (isStoreRulesPath(next.rulesUrl) && hostOf(next.rulesUrl) === hostOf(url)) {
           fetchAttempts += 1;
@@ -1100,7 +1103,8 @@ export async function searchVerifiedGiveaways(rawQuery: string, deps: LiveSearch
       if (news) dropCounts.news += 1;
       const row = toVerifiedPracticeRow(next, rulesVerified && !skipRules, note, group, via);
       const stated = applyStatedEntryFacts(applyWatchedSource({ ...row, lastChecked: deps.now().toISOString().slice(0, 10), needsChecking, placement: related ? "related" : "main", rulesScanSkipped: skipRules || row.rulesScanSkipped }), `${described} ${pageHtml.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ")}`, false);
-      into(stated);
+      const quoteSource = fetchedRulesText.trim() || (next.rulesFacts ? contestCopy(pageHtml) : "");
+      into({ ...stated, savedRules: savedRulesFromText(quoteSource, deps.now().toISOString(), stated.rulesUrl) });
       return false;
     } catch (error) {
       const name = error instanceof Error ? error.name : "Error";

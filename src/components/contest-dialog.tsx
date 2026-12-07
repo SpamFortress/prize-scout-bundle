@@ -1,6 +1,7 @@
 "use client";
 
 import { daysLeftLabel } from "@/domain/dates";
+import { isViralSweepHost, VIRALSWEEP_IP_WARNING } from "@/domain/rules-quotes";
 import type { Contest, RuleProof } from "@/domain/types";
 import {
   Dialog,
@@ -91,6 +92,9 @@ export function ContestDialog({
             </div>
             {contest.restrictions.length > 0 ? (
               <p className="text-sm text-[#4d5156]">Restrictions stated on the page: {contest.restrictions.join(", ")}.</p>
+            ) : null}
+            {isViralSweepHost(contest.officialUrl) || isViralSweepHost(contest.rulesUrl) ? (
+              <p data-viralsweep-warning="yes" data-eligibility-panel="yes" className="text-sm leading-6 text-[#8a4b08]">{VIRALSWEEP_IP_WARNING}</p>
             ) : null}
             {proof ? (
               <div className="rounded-lg bg-[#f8f9fa] p-3 text-sm">
