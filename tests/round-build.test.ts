@@ -24,15 +24,16 @@ const OPEN_ORDER = [
 ];
 
 describe("1099 threshold", () => {
-  it("uses $2,000 for 2026 or later and $600 only for an earlier prize year", () => {
-    expect(prize1099Threshold(null)).toBe(2_000);
+  it("uses $2,000 for 2026, $2,100 for 2027, and $600 only for an earlier prize year", () => {
+    expect(prize1099Threshold(null)).toBeNull();
     expect(prize1099Threshold(2026)).toBe(2_000);
-    expect(prize1099Threshold(2027)).toBe(2_000);
+    expect(prize1099Threshold(2027)).toBe(2_100);
+    expect(prize1099Threshold(2028)).toBeNull();
     expect(prize1099Threshold(2025)).toBe(600);
     expect(prize1099Line(2026)).toContain("Sponsors issue a 1099 at $2,000");
-    expect(prize1099Line(2026)).toContain("Prizes under $2,000 are still taxable income; a 1099 just isn't required.");
+    expect(prize1099Line(2026)).toContain("The IRS adjusts the threshold each year.");
+    expect(prize1099Line(2027)).toContain("$2,100");
     expect(prize1099Line(2025)).toContain("$600");
-    expect(prize1099Line(2025)).not.toContain("isn't required");
     const line = entryTaxLine({ arvUsd: 55_000, arvKind: "sample", stateChoice: "Idaho", prizeYear: 2026 });
     expect(line.short).toBe("Est. federal tax $6,812");
     expect(federalIncomeTaxCents(55_000)).toBe(681_200);

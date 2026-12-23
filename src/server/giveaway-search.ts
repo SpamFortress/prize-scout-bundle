@@ -13,6 +13,8 @@ import type { Contest } from "@/domain/types";
 import { US_STATE_NAMES } from "@/domain/us-states";
 import { applyStatedEntryFacts } from "@/domain/contribution-path";
 import { finalPlacement, mainListRank } from "@/domain/result-placement";
+import { parseClosingTime } from "@/domain/closing-time";
+import { networkDuplicateHint } from "@/domain/network-duplicates";
 import { savedRulesFromText } from "@/domain/rules-quotes";
 import { applyWatchedSource, directoryBrowseRow, searchHitRow, toVerifiedPracticeRow, uncheckedNote, unfetchedWatchRow, type VerifiedPracticeRow } from "@/domain/verified-entry";
 import { checkOfficialPage, fetchPublicHtml, type CheckDeps } from "./check-page";
@@ -1105,7 +1107,8 @@ export async function searchVerifiedGiveaways(rawQuery: string, deps: LiveSearch
       const row = toVerifiedPracticeRow(next, rulesVerified && !skipRules, note, group, via);
       const stated = applyStatedEntryFacts(applyWatchedSource({ ...row, lastChecked: deps.now().toISOString().slice(0, 10), needsChecking, placement: related ? "related" : "main", rulesScanSkipped: skipRules || row.rulesScanSkipped }), `${described} ${pageHtml.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ")}`, false);
       const quoteSource = fetchedRulesText.trim() || (next.rulesFacts ? contestCopy(pageHtml) : "");
-      into({ ...stated, savedRules: savedRulesFromText(quoteSource, deps.now().toISOString(), stated.rulesUrl) });
+      const closing = parseClosingTime(`${stated.title} ${described} ${pageHtml.replace(/<[^>]+>/g, " ")} ${quoteSource}`);
+      into({ ...stated, savedRules: savedRulesFromText(quoteSource, deps.now().toISOString(), stated.rulesUrl), closingTime: closing.time, closingZone: closing.zone });
       return false;
     } catch (error) {
       const name = error instanceof Error ? error.name : "Error";
@@ -1207,7 +1210,11 @@ export async function searchVerifiedGiveaways(rawQuery: string, deps: LiveSearch
   const prepared = absorbContestCopies(collapseSearchRows([...slots.filter((row): row is VerifiedPracticeRow => row !== null), ...extras].map((row) => closeWatchedIfDue(applyWatchedSource(row), deps.now()))));
   const region = deps.region ?? "US";
   const listed = capProductFamilies(collapseSharedRules(demoteSharedReleases(prepared)), query).filter((row) => keepForRegion(row, query, region));
-  const listings = rankSearchRows(listed, deps.now(), query).map((row) => ({ ...row, placement: finalPlacement(row, deps.now()) }));
+  const placed = rankSearchRows(listed, deps.now(), query).map((row) => {
+    const closing = row.closingTime || row.closingZone ? { time: row.closingTime ?? null, zone: row.closingZone ?? null } : parseClosingTime(`${row.title} ${row.snippet ?? ""}`);
+    return { ...row, placement: finalPlacement(row, deps.now()), closingTime: closing.time, closingZone: closing.zone };
+  });
+  const listings = placed.map((row) => ({ ...row, duplicateHint: networkDuplicateHint(row, placed) }));
   const buckets = {
     verified: listings.filter((row) => row.listingGroup === "verified" && !isPastEnd(row, deps.now())).length,
     paid: listings.filter((row) => row.listingGroup === "store" && !isPastEnd(row, deps.now())).length,

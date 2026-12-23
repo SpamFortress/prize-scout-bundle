@@ -39,6 +39,9 @@ import { checkFactLabels, COST_CHECK_HOWTO } from "@/config/results-view";
 import { bucketRows } from "@/config/results-view";
 import { hiddenFromDefaultResults } from "@/domain/result-visibility";
 import { mainListRank } from "@/domain/result-placement";
+import { closingTimeLabel } from "@/domain/closing-time";
+import { dueUnentered, openQueue, popupNotice, OPEN_UNENTERED_CAP } from "@/domain/daily-queue";
+import { sponsor1099Flag } from "@/config/prize-reporting";
 import { CAP_RESET, PAUSE_LINE } from "@/domain/usage";
 import { FIXTURE_NO_NOTICE, FIXTURE_STATED_RULES, isViralSweepHost, savedRulesFromText, VIRALSWEEP_IP_WARNING } from "@/domain/rules-quotes";
 import { DonationMeter } from "@/components/donation-meter";
@@ -183,7 +186,11 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
   const openPool = verifiedRows.filter((item) => !hiddenFromDefaultResults(item) && item.placement !== "related");
   const homeHidden = Math.max(0, openPool.length - homeOpen.length);
   const savedRows = (practice?.savedRows ?? []).map((item) => presentEntry(item, freeUsedIds));
-  const enteredRows = (practice?.enteredRows ?? []).map((item) => ({ ...presentEntry(item, freeUsedIds), tracked: true }));
+  const enteredBase = (practice?.enteredRows ?? []).map((item) => ({ ...presentEntry(item, freeUsedIds), tracked: true }));
+  const sponsorPrizes = enteredBase.map((item) => ({ sponsor: item.url, arvUsd: item.arvUsd ?? null, paymentYear: prizeYearOf(item.end) }));
+  const enteredRows = enteredBase.map((item) => ({ ...item, sponsor1099: sponsor1099Flag(sponsorPrizes, item.url, prizeYearOf(item.end)) }));
+  const dueRows = scope === "entries" && practice ? dueUnentered(practice.enteredRows, practice.enteredAt, new Date()) : [];
+  const [queueNotice, setQueueNotice] = useState("");
   const catalog = scope === "saved" ? savedRows : scope === "entries" ? enteredRows : scope === "home" ? verifiedRows : samples;
     const visible = tab && scope && practice
     ? filterPracticeRows(catalog, { scope, savedIds: catalog.map((item) => item.id), query: tab.query, sources: tab.sources, method: tab.method, frequency: tab.frequency, order: tab.order, region: tab.region })
@@ -601,6 +608,27 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           <h1 className="text-3xl font-normal text-[#202124]">{scope === "saved" ? "Saved" : "Entries"}</h1>
           <div className="flex flex-wrap items-center gap-2">
             {scope === "saved" || scope === "entries" ? <ExportAllCalendarButton items={visible.map(calendarFromSample)} /> : null}
+            {scope === "entries" && practice ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                data-open-unentered="yes"
+                onClick={() => {
+                  const batch = openQueue(dueRows, OPEN_UNENTERED_CAP);
+                  let opened = 0;
+                  let blocked = 0;
+                  for (const row of batch) {
+                    const tab = window.open(row.url, "_blank", "noopener,noreferrer");
+                    if (tab) opened += 1;
+                    else blocked += 1;
+                  }
+                  setQueueNotice(popupNotice(opened, blocked, dueRows.length, OPEN_UNENTERED_CAP));
+                }}
+              >
+                Open unentered ({dueRows.length})
+              </Button>
+            ) : null}
             {scope === "saved" && practice ? (
               <Button type="button" variant="outline" className="rounded-full" onClick={() => setConfirmRemove(true)}>
                 Remove all
@@ -651,6 +679,18 @@ export function EntriesPreview({ onBack, scope, front = false }: { onBack?: () =
           <p className="mt-4 text-sm text-[#3c4043]" data-result-count="yes">
             {visible.length === catalog.length ? resultCount(catalog.length) : `${visible.length} of ${catalog.length} shown`}
           </p>
+          {queueNotice ? <p className="mt-3 text-sm text-[#3c4043]" role="status" data-queue-notice="yes">{queueNotice}</p> : null}
+          {scope === "entries" && practice ? (
+            <ul className="mt-3 grid gap-2" data-entry-marks="yes">
+              {practice.enteredRows.map((item) => (
+                <li key={item.id} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span>{item.title}</span>
+                  <Button type="button" variant="outline" className="h-8 rounded-full" onClick={() => practice.markEntered(item.id)}>Mark entered</Button>
+                  <Button type="button" variant="outline" className="h-8 rounded-full" onClick={() => practice.undoEntered(item.id)}>Undo</Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {catalog.length === 0 ? (
             <p className="mt-6 text-sm text-[#3c4043]" data-empty-tab="yes">
               {scope === "saved"
@@ -1671,6 +1711,9 @@ function EntrySampleRow({
           {dates.map((line) => (
             <p key={line}>{line}</p>
           ))}
+          {closingTimeLabel({ time: item.closingTime ?? null, zone: item.closingZone ?? null }) ? (
+            <p data-closing-time="yes">{closingTimeLabel({ time: item.closingTime ?? null, zone: item.closingZone ?? null })}</p>
+          ) : null}
         </div>
       </div>
       <div className="col-span-3 flex flex-wrap items-center justify-end gap-3 sm:col-span-1 sm:grid sm:w-[23.75rem] sm:grid-cols-[5.75rem_6.25rem_5.5rem_4.75rem] sm:items-center sm:justify-items-center sm:gap-x-2">
@@ -1713,7 +1756,12 @@ function EntrySampleRow({
         {dates.map((line) => (
           <p key={line}>{line}</p>
         ))}
+        {closingTimeLabel({ time: item.closingTime ?? null, zone: item.closingZone ?? null }) ? (
+          <p data-closing-time="yes">{closingTimeLabel({ time: item.closingTime ?? null, zone: item.closingZone ?? null })}</p>
+        ) : null}
       </div>
+      {item.duplicateHint ? <p data-duplicate-hint="yes" className="col-span-full text-xs leading-5 text-[#8a4b08]">{item.duplicateHint}</p> : null}
+      {item.sponsor1099 ? <p data-sponsor-1099="yes" className="col-span-full text-xs leading-5 text-[#3c4043]">{item.sponsor1099}</p> : null}
       {tax.short ? (
         <p data-tax-estimate className="col-span-full text-right text-[11px] leading-4 text-[#3c4043]" title={tax.detail}>
           {tax.short}

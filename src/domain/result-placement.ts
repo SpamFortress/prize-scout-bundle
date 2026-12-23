@@ -3,7 +3,7 @@ import { hiddenFromDefaultResults } from "./result-visibility";
 import { isGiveawayPlatformHost, isPressCopy } from "./search-yield";
 
 /** Bump when placement or ranking changes. The same-day search cache stores this and drops on a mismatch. */
-export const LIST_VERSION = "2026-12-07.2";
+export const LIST_VERSION = "2026-12-23.1";
 
 export interface PlacementRow {
   url: string;
@@ -18,6 +18,9 @@ export interface PlacementRow {
   freeMethodLabel?: string | null | undefined;
   sponsorPageBlocked?: boolean;
   needsChecking?: readonly string[] | null;
+  rulesUrl?: string | null;
+  formVerified?: boolean;
+  sponsor?: string | null;
 }
 
 function dated(row: PlacementRow): string | null {
@@ -51,6 +54,8 @@ function numberedRoundup(title: string): boolean {
 
 function hubTitle(title: string): boolean {
   if (/\bbest\b/i.test(title) && /\b(?:giveaways|sweepstakes|contests)\b/i.test(title)) return true;
+  if (/\b(?:giveaways|contests)\b/i.test(title)) return true;
+  if (/\bthis week\b/i.test(title) && /\bgiveaways?\b/i.test(title)) return true;
   return /\b(?:giveaways|sweepstakes|contests)\s*:/i.test(title);
 }
 
@@ -64,12 +69,48 @@ export function isGiveawayIndexPath(url: string): boolean {
   }
 }
 
-function titleNamesPrize(title: string): boolean {
-  return /\b(?:win|enter to win)\s+(?:a|an|the|your)\s+[a-z0-9]/i.test(title);
+function listingHub(row: PlacementRow): boolean {
+  if (isAggregatorHost(row.url) || hubTitle(row.title)) return true;
+  return isGiveawayIndexPath(row.url) && /\bgiveaways\b/i.test(row.title);
 }
 
-function listingHub(row: PlacementRow): boolean {
-  return isAggregatorHost(row.url) || isGiveawayIndexPath(row.url) || hubTitle(row.title);
+const GENERIC_TITLE_WORDS = new Set(["win", "a", "an", "the", "trip", "to", "hawaii", "free", "vacation", "prize", "prizes", "enter", "now", "and", "for", "of", "your", "black", "friday"]);
+
+/** A title that names a contest, brand, or giveaway, not only a generic prize phrase. */
+export function namesSpecificContest(title: string): boolean {
+  if (/^(?:sweepstakes|giveaway|contest)$/i.test(title.replace(/[^\w\s]/g, " ").trim())) return false;
+  if (/\b(?:sweepstakes|giveaway|contest)\b/i.test(title) && title.replace(/[^\w\s-]/g, " ").trim().split(/\s+/).length >= 2) {
+    const words = title.replace(/[^\w\s-]/g, " ").trim().split(/\s+/).filter(Boolean);
+    const content = words.filter((word) => !GENERIC_TITLE_WORDS.has(word.toLowerCase()) && !/^(?:sweepstakes|giveaway|contest|official|rules)$/i.test(word));
+    if (content.length > 0) return true;
+  }
+  const tokens = title.replace(/[^\w\s-]/g, " ").split(/\s+/).filter(Boolean);
+  return tokens.some((word) => /^[A-Z]/.test(word) && !GENERIC_TITLE_WORDS.has(word.toLowerCase()) && !/^(?:Win|Enter|The|A|An|To|Free|Trip|Hawaii|Prize|Prizes)$/.test(word));
+}
+
+function statesSponsorOrRules(row: PlacementRow): boolean {
+  const blob = `${row.sponsor ?? ""}\n${row.rulesNote ?? ""}\n${row.snippet ?? ""}\n${row.rulesUrl ?? ""}`;
+  return /\bsponsored by\b|\bofficial rules\b|\bsponsor\b/i.test(blob) || Boolean(row.rulesUrl);
+}
+
+/** A platform page with a generic title and no sponsor, rules, or end date. */
+export function barePlatformPage(row: PlacementRow): boolean {
+  if (!isGiveawayPlatformHost(row.url)) return false;
+  if (endStated(row) || statesSponsorOrRules(row)) return false;
+  if (namesSpecificContest(row.title)) return false;
+  return true;
+}
+
+function howToArticle(row: PlacementRow): boolean {
+  const where = `${row.url} ${row.title}`;
+  return /\b(?:how-?\s*to|copywriting|tips to write|blog)\b/i.test(where) || /\/blog\//i.test(row.url);
+}
+
+function rulesOnlyPage(row: PlacementRow): boolean {
+  if (!/\bofficial rules\b/i.test(row.title)) return false;
+  if (prizeStated(row.prize)) return false;
+  if (row.formVerified === true) return false;
+  return true;
 }
 
 function singlePrizeAndEnd(row: PlacementRow): boolean {
@@ -86,7 +127,9 @@ export function finalPlacement(row: PlacementRow, now: Date): "main" | "related"
   if (pastYearNamed(row.url, row.title, now)) return "related";
   if (numberedRoundup(row.title)) return "related";
   if (isAggregatorHost(row.url)) return "related";
-  if (isGiveawayPlatformHost(row.url) && !prizeStated(row.prize) && !titleNamesPrize(row.title) && !endStated(row)) return "related";
+  if (howToArticle(row) || rulesOnlyPage(row)) return "related";
+  if (barePlatformPage(row)) return "related";
+  if (isGiveawayPlatformHost(row.url) && (namesSpecificContest(row.title) || prizeStated(row.prize) || endStated(row) || statesSponsorOrRules(row))) return "main";
   if (row.listingGroup === "verified") return "main";
   if (listingHub(row)) return singlePrizeAndEnd(row) ? "main" : "related";
   if (row.placement === "related") return "related";

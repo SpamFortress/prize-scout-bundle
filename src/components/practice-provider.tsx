@@ -71,6 +71,10 @@ interface PracticeValue {
   /** When the user confirmed they pressed the sponsor's Submit button. */
   enteredAt: Readonly<Record<string, string>>;
   markFreeUsed: (id: string) => void;
+  /** Marks the current period entered. Does not submit a form. */
+  markEntered: (id: string) => void;
+  /** Restores the entry mark from before the last Mark entered. */
+  undoEntered: (id: string) => void;
   /** Trimmed logs from confirmed entries. Secrets and dates of birth are refused before they are stored. */
   entryLogs: readonly EntryLogRecord[];
   /** Prepared after the end date and the notice window. Never sent. */
@@ -105,6 +109,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
   const [homeSeq, setHomeSeq] = useState(1);
   const [freeUsedIds, setFreeUsedIds] = useState<string[]>([]);
   const [enteredAt, setEnteredAt] = useState<Record<string, string>>({});
+  const [enteredUndo, setEnteredUndo] = useState<Record<string, string | null>>({});
   const [entryLogs, setEntryLogs] = useState<EntryLogRecord[]>([]);
   const [preparedHandoffs, setPreparedHandoffs] = useState<PreparedContestHandoff[]>([]);
   const [receipts, setReceipts] = useState<SampleReceipt[]>([]);
@@ -169,6 +174,19 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
         setFreeUsedIds((current) => (current.includes(id) ? current : [...current, id]));
         setEnteredAt((current) => (current[id] ? current : { ...current, [id]: new Date().toISOString() }));
       },
+      markEntered: (id) => {
+        setEnteredUndo((current) => ({ ...current, [id]: enteredAt[id] ?? null }));
+        setEnteredAt((current) => ({ ...current, [id]: new Date().toISOString() }));
+      },
+      undoEntered: (id) => {
+        setEnteredAt((current) => {
+          const previous = enteredUndo[id];
+          const next = { ...current };
+          if (!previous) delete next[id];
+          else next[id] = previous;
+          return next;
+        });
+      },
       entryLogs,
       preparedHandoffs,
       rememberEntry: (record, handoff) => {
@@ -179,7 +197,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       setReceipts,
       confirmedEntryIds: [],
     }),
-    [checked, savedRows, enteredRows, note, sources, cost, order, shown, entriesMethod, tabFilters, homeDraft, homeAtFront, homeGroups, homeSeq, freeUsedIds, enteredAt, entryLogs, preparedHandoffs, receipts],
+    [checked, savedRows, enteredRows, note, sources, cost, order, shown, entriesMethod, tabFilters, homeDraft, homeAtFront, homeGroups, homeSeq, freeUsedIds, enteredAt, enteredUndo, entryLogs, preparedHandoffs, receipts],
   );
   return <PracticeContext.Provider value={value}>{children}</PracticeContext.Provider>;
 }

@@ -108,6 +108,10 @@ export interface EntrySample {
   addonVersion?: string;
   /** Verbatim rules sentences stored when this entry was recorded. */
   savedRules?: SavedRulesLines;
+  closingTime?: string | null;
+  closingZone?: string | null;
+  duplicateHint?: string | null;
+  sponsor1099?: string | null;
 }
 
 export const ENTRY_SAMPLES: EntrySample[] = [
@@ -544,6 +548,9 @@ export function sampleFromSearchListing(row: Partial<VerifiedPracticeRow> & { ur
     lastChecked: row.lastChecked ?? null,
     placement: row.placement ?? "main",
     savedRules: row.savedRules,
+    closingTime: row.closingTime ?? null,
+    closingZone: row.closingZone ?? null,
+    duplicateHint: row.duplicateHint ?? null,
   });
 }
 
@@ -607,6 +614,9 @@ export function sampleFromVerified(row: VerifiedPracticeRow): EntrySample {
     needsChecking: row.needsChecking,
     lastChecked: row.lastChecked ?? null,
     savedRules: row.savedRules,
+    closingTime: row.closingTime ?? null,
+    closingZone: row.closingZone ?? null,
+    duplicateHint: row.duplicateHint ?? null,
     mailCard: row.mailCard,
     arvUsd: row.arvUsd,
     arvKind: row.arvUsd !== null ? "verified" : undefined,

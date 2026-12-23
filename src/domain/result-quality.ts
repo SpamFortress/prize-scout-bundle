@@ -515,6 +515,8 @@ const AGGREGATOR_HOSTS = [
   "giveawaycars.com",
   "freestufftimes.com",
   "globalpcgiveaway.com",
+  "sweepstakeslives.com",
+  "gamerpower.com",
 ];
 
 /** A legal, blog, or nominate page is not an entry form. */

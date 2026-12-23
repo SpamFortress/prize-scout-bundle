@@ -88,6 +88,12 @@ export interface VerifiedPracticeRow {
   lastChecked?: string | null;
   /** Verbatim rules sentences read with this row. Missing sentences stay "Not stated in rules". */
   savedRules?: SavedRulesLines;
+  /** Closing clock time the page stated. Null when the page did not state one. */
+  closingTime?: string | null;
+  /** Closing zone the page stated. Null when the page did not state one. */
+  closingZone?: string | null;
+  /** Shown when another host looks like the same contest. */
+  duplicateHint?: string | null;
 }
 
 function stateName(code: string): string {
